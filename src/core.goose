@@ -9,9 +9,12 @@ namespace core;
 import src.zar;
 import src.theme;
 
-let MAX_WINS: i32 = 256;
-let MAX_OUTS: i32 = 8;
+let MAX_WINS: i32        = 256;
+let MAX_OUTS: i32        = 8;
 let WORKSPACE_COUNT: i32 = 4;
+let BAR_H: i32           = 30;
+let TITLE_H: i32         = 32;
+let APP_COUNT: i32       = 8;
 
 // Window state flags.
 let FLAG_MAPPED: u16     = 1;
@@ -33,8 +36,10 @@ let ACT_QUIT: i32       = 5;
 let ACT_PTR_ENTER: i32  = 6;
 let ACT_PTR_MOTION: i32 = 7;
 let ACT_PTR_BUTTON: i32 = 8;
-let ACT_PTR_AXIS: i32   = 9;
-let ACT_PTR_CLEAR: i32  = 10;
+let ACT_PTR_AXIS: i32    = 9;
+let ACT_PTR_CLEAR: i32   = 10;
+let ACT_FETCH_TITLE: i32 = 11;
+let ACT_SPAWN_APP: i32   = 12;
 
 struct Rect {
     x: i32,
@@ -50,6 +55,8 @@ struct Win {
     saved: Rect, // Pre-maximize / pre-fullscreen geometry for clean restore.
     ws: u8,
     flags: u16,
+    title_len: u8,
+    title: u8[96],
 }
 
 // One connected monitor / headless output.
@@ -89,8 +96,83 @@ struct CoreState {
     drag_orig: Rect,
     night: bool,
     running: bool,
+    // In-scene bar status & launcher state.
+    clock_hm: i32,
+    mem_pct: i32,
+    launcher_open: bool,
+    launcher_sel: i32,
+    search: u8[64],
+    search_len: i32,
     actions: Action[64],
     action_count: i32,
+}
+
+// shortcut: static 8-app catalog for v0.0.3, scan /usr/share/applications when expanding launcher.
+fn app_name(i: i32) -> const u8[:] {
+    if i == 0 { return "foot"; }
+    if i == 1 { return "firefox"; }
+    if i == 2 { return "chromium"; }
+    if i == 3 { return "nautilus"; }
+    if i == 4 { return "code"; }
+    if i == 5 { return "gimp"; }
+    if i == 6 { return "htop"; }
+    return "pavucontrol";
+}
+
+fn app_cat(i: i32) -> const u8[:] {
+    if i == 0 { return "Terminal"; }
+    if i == 1 { return "Browser"; }
+    if i == 2 { return "Browser"; }
+    if i == 3 { return "Files"; }
+    if i == 4 { return "Editor"; }
+    if i == 5 { return "Graphics"; }
+    if i == 6 { return "System"; }
+    return "Audio";
+}
+
+fn app_cmd(i: i32) -> const u8[:] {
+    if i == 6 { return "foot -e htop"; }
+    return app_name(i);
+}
+
+// Case-insensitive substring match for launcher search.
+fn app_matches(st: CoreState&, app_idx: i32) -> bool {
+    if st.search_len <= 0 { return true; }
+    let nm = app_name(app_idx);
+    let nlen = nm.len as i32;
+    let qlen = st.search_len;
+    if qlen > nlen { return false; }
+    for start: i32 in 0..(nlen - qlen + 1) {
+        var ok = true;
+        for k: i32 in 0..qlen {
+            var a = nm[start + k];
+            var b = st.search[k];
+            if a >= 65 && a <= 90 { a = a + 32; }
+            if b >= 65 && b <= 90 { b = b + 32; }
+            if a != b { ok = false; break; }
+        }
+        if ok { return true; }
+    }
+    return false;
+}
+
+fn launcher_match_count(st: CoreState&) -> i32 {
+    var c: i32 = 0;
+    for i: i32 in 0..APP_COUNT {
+        if app_matches(st, i) { c = c + 1; }
+    }
+    return c;
+}
+
+fn launcher_nth_app(st: CoreState&, nth: i32) -> i32 {
+    var seen: i32 = 0;
+    for i: i32 in 0..APP_COUNT {
+        if app_matches(st, i) {
+            if seen == nth { return i; }
+            seen = seen + 1;
+        }
+    }
+    return -1;
 }
 
 fn core_init(st: CoreState&) {
@@ -209,7 +291,7 @@ fn set_maximized(st: CoreState&, id: u32, want: bool) {
     if want == already { return; }
     if want {
         st.wins[idx].saved = st.wins[idx].box;
-        st.wins[idx].box = Rect { x: 0, y: 0, w: primary_out_w(st), h: primary_out_h(st) };
+        st.wins[idx].box = Rect { x: 0, y: BAR_H + TITLE_H, w: primary_out_w(st), h: primary_out_h(st) - BAR_H - TITLE_H };
         st.wins[idx].flags = st.wins[idx].flags | FLAG_MAXIMIZED;
     } else {
         st.wins[idx].box = st.wins[idx].saved;
@@ -248,7 +330,7 @@ fn snap_win(st: CoreState&, id: u32, right_half: bool) {
     let half_w = ow / 2;
     let x = if right_half { half_w } else { 0 };
     st.wins[idx].flags = st.wins[idx].flags & ~(FLAG_MAXIMIZED | FLAG_FULLSCREEN);
-    st.wins[idx].box = Rect { x: x, y: 0, w: half_w, h: oh };
+    st.wins[idx].box = Rect { x: x, y: BAR_H + TITLE_H, w: half_w, h: oh - BAR_H - TITLE_H };
     send_configure(st, idx);
     damage_all(st);
 }
@@ -351,19 +433,25 @@ fn handle_ev(st: CoreState&, ev: zar::Ev) {
         var wx = (primary_out_w(st) - w) / 2 + cascade;
         var wy = (primary_out_h(st) - h) / 2 + cascade;
         if wx < 24 { wx = 24; }
-        if wy < 40 { wy = 40; }
+        if wy < BAR_H + TITLE_H + 12 { wy = BAR_H + TITLE_H + 12; }
 
         let init_box = Rect { x: wx, y: wy, w: w, h: h };
-        st.wins[slot] = Win {
-            id: ev.id,
-            box: init_box,
-            saved: init_box,
-            ws: st.cur_ws,
-            flags: FLAG_MAPPED,
-        };
+        st.wins[slot] = default<Win>();
+        st.wins[slot].id = ev.id;
+        st.wins[slot].box = init_box;
+        st.wins[slot].saved = init_box;
+        st.wins[slot].ws = st.cur_ws;
+        st.wins[slot].flags = FLAG_MAPPED;
         st.win_order[st.win_count] = slot;
         st.win_count = st.win_count + 1;
+        push_action(st, ACT_FETCH_TITLE, ev.id, 0, 0, 0, 0);
         focus_win(st, ev.id);
+        return;
+    }
+
+    if ev.kind == zar::EV_TITLE {
+        push_action(st, ACT_FETCH_TITLE, ev.id, 0, 0, 0, 0);
+        damage_all(st);
         return;
     }
 
@@ -427,7 +515,43 @@ fn handle_ev(st: CoreState&, ev: zar::Ev) {
         let has_shift = (mods & zar::MOD_SHIFT) != 0;
         let has_alt   = (mods & zar::MOD_ALT)   != 0;
 
-        if has_super && sym == zar::KEY_Return {
+        // When the launcher is open, it captures navigation and typing.
+        if st.launcher_open {
+            if sym == zar::KEY_Escape {
+                st.launcher_open = false;
+                damage_all(st);
+            } else if sym == zar::KEY_Up && st.launcher_sel > 0 {
+                st.launcher_sel = st.launcher_sel - 1;
+                damage_all(st);
+            } else if sym == zar::KEY_Down {
+                let mc = launcher_match_count(st);
+                if st.launcher_sel + 1 < mc { st.launcher_sel = st.launcher_sel + 1; }
+                damage_all(st);
+            } else if sym == zar::KEY_Return {
+                let app = launcher_nth_app(st, st.launcher_sel);
+                st.launcher_open = false;
+                if app >= 0 { push_action(st, ACT_SPAWN_APP, 0, app, 0, 0, 0); }
+                damage_all(st);
+            } else if sym == zar::KEY_BackSpace && st.search_len > 0 {
+                st.search_len = st.search_len - 1;
+                st.launcher_sel = 0;
+                damage_all(st);
+            } else if ev.d >= 32 && ev.d < 127 && st.search_len < 63 {
+                st.search[st.search_len] = ev.d as u8;
+                st.search_len = st.search_len + 1;
+                st.launcher_sel = 0;
+                damage_all(st);
+            }
+            return;
+        }
+
+        // Super+Space or Super+D toggles the launcher.
+        if has_super && (sym == 32 || sym == 100 || sym == 68) {
+            st.launcher_open = true;
+            st.search_len = 0;
+            st.launcher_sel = 0;
+            damage_all(st);
+        } else if has_super && sym == zar::KEY_Return {
             push_action(st, ACT_SPAWN_TERM, 0, 0, 0, 0, 0);
         } else if has_super && (sym == zar::KEY_Escape || (has_shift && (sym == 81 || sym == 113))) {
             st.running = false;
@@ -506,6 +630,56 @@ fn handle_ev(st: CoreState&, ev: zar::Ev) {
             st.drag_mode = DRAG_NONE;
             return;
         }
+        // Top 30px bar clicks: dd button, workspace ticks, Day/Night toggle.
+        if ev.sub == 1 && ev.a == zar::BTN_LEFT && ev.c < BAR_H {
+            let ow = primary_out_w(st);
+            if ev.b >= 6 && ev.b < 40 {
+                st.launcher_open = !st.launcher_open;
+                st.search_len = 0;
+                st.launcher_sel = 0;
+                damage_all(st);
+                return;
+            }
+            for ws: i32 in 0..WORKSPACE_COUNT {
+                let tx = 50 + ws * 22;
+                if ev.b >= tx && ev.b < tx + 20 {
+                    switch_ws(st, ws as u8);
+                    return;
+                }
+            }
+            if ev.b >= ow - 118 && ev.b < ow - 70 {
+                st.night = !st.night;
+                damage_all(st);
+                return;
+            }
+            return;
+        }
+
+        // Server-side 32px title bar clicks: drag to move, [] maximize, x close.
+        if ev.sub == 1 && ev.a == zar::BTN_LEFT {
+            var i: i32 = st.win_count - 1;
+            while i >= 0 {
+                let idx = st.win_order[i];
+                if idx >= 0 && (st.wins[idx].flags & FLAG_MAPPED) != 0 &&
+                   st.wins[idx].ws == st.cur_ws && (st.wins[idx].flags & FLAG_FULLSCREEN) == 0 {
+                    let b = st.wins[idx].box;
+                    if ev.b >= b.x && ev.b < b.x + b.w && ev.c >= b.y - TITLE_H && ev.c < b.y {
+                        let wid = st.wins[idx].id;
+                        focus_win(st, wid);
+                        if ev.b >= b.x + b.w - 30 {
+                            push_action(st, ACT_CLOSE, wid, 0, 0, 0, 0);
+                        } else if ev.b >= b.x + b.w - 60 {
+                            set_maximized(st, wid, (st.wins[idx].flags & FLAG_MAXIMIZED) == 0);
+                        } else {
+                            begin_drag(st, wid, DRAG_MOVE);
+                        }
+                        return;
+                    }
+                }
+                i = i - 1;
+            }
+        }
+
         let idx = hit_win(st, ev.b, ev.c);
         let has_super = (ev.d & zar::MOD_SUPER) != 0;
         if ev.sub == 1 && idx >= 0 {

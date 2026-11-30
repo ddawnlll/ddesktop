@@ -76,6 +76,7 @@ enum {
     DD_EV_MAP           = 4,  /* id=win, a=w, b=h, d=ssd */
     DD_EV_UNMAP         = 5,  /* id=win */
     DD_EV_COMMIT        = 6,  /* id=win, a=w, b=h */
+    DD_EV_TITLE         = 7,  /* id=win */
     DD_EV_REQ_MAX       = 8,  /* id=win, a=want_max */
     DD_EV_REQ_FULL      = 9,  /* id=win, a=want_full */
     DD_EV_REQ_MOVE      = 10, /* id=win */
@@ -92,7 +93,17 @@ enum {
     DD_CMD_SOUNDING = 1, /* procedural nautical-chart wallpaper */
     DD_CMD_RECT     = 2, /* SDF rounded rectangle with optional border */
     DD_CMD_QUAD     = 3, /* client Wayland surface texture */
+    DD_CMD_TEXT     = 4, /* FreeType glyph run from per-frame text arena */
     DD_CMD_CURSOR   = 9, /* procedural software cursor */
+};
+
+/* Text style flags (passed in dd_cmd_t.i3). */
+enum {
+    DD_TXT_MONO   = 1 << 0,
+    DD_TXT_BOLD   = 1 << 1,
+    DD_TXT_ITALIC = 1 << 2,
+    DD_TXT_CENTER = 1 << 4,
+    DD_TXT_RIGHT  = 1 << 5,
 };
 
 /* Lifecycle and single-poll event loop. */
@@ -104,6 +115,7 @@ uint32_t dd_now_ms(void);
 void     dd_request_quit(void);
 
 /* Window management actions executed by C on Goose's behalf. */
+int32_t  dd_title(uint32_t id, dd_bytes_t out);
 int32_t  dd_configure(uint32_t id, int32_t w, int32_t h, bool maximized, bool fullscreen, bool activated);
 int32_t  dd_focus(uint32_t id);
 int32_t  dd_close(uint32_t id);
@@ -115,10 +127,15 @@ void     dd_pointer_button(uint32_t button, bool pressed, uint32_t time_ms);
 void     dd_pointer_axis(int32_t orientation, double delta, uint32_t time_ms);
 void     dd_pointer_clear(void);
 
-/* Output rendering and diagnostics. */
+/* Output rendering, text arena, and system status. */
+void     dd_text_reset(void);
+int32_t  dd_text_push(dd_str_t s);
 int32_t  dd_frame(uint32_t out_id, dd_cmd_slice_t cmds);
 void     dd_damage_output(uint32_t out_id);
 void     dd_screenshot(dd_str_t path);
 int32_t  dd_spawn(dd_str_t cmd);
+int32_t  dd_clock_hm(void);
+int32_t  dd_ms_to_next_min(void);
+int32_t  dd_mem_pct(void);
 
 #endif

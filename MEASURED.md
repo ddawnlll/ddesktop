@@ -71,3 +71,18 @@ Binary size: **60 KiB** stripped (`make release`).
 | `headless`, `pixman`, 0 clients | 12.78 | 5.69 | 4.75 | 3.52 (headless shm swapchain) | 1 | 50 |
 
 Added: interactive move/resize, maximize/restore, fullscreen, left/right half snap, 4 workspaces, Alt+Tab cycling, and full Goose unit test coverage.
+
+---
+
+## v0.0.3: In-Scene Shell (Bar, Title Bars, Launcher, FreeType Atlas) (2026-12-01)
+
+Binary size: **80 KiB** stripped (`make release`).
+
+| Configuration | RSS (MiB) | PSS (MiB) | Private Dirty (MiB) | RssShmem (MiB) | Threads | `ldd` libs | Gate Status |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `headless`, `pixman`, 0 clients | 15.25 | 7.30 | 5.13 | 3.52 (headless shm swapchain) | 1 | 54 | **PASS** (7.30 ≤ 8.0 MiB PSS gate; 3.78 MiB excl. shm) |
+| `headless`, `gles2`, 0 clients (pre-shader) | 8.97 | 2.53 | 1.12 | 0.00 | 1 | 54 | Before first GLES2 frame; post-frame ~45 MiB PSS due to Mesa+LLVM |
+
+Visual verification:
+- `screenshots/v0.0.3-day-shell.png`: Day Chart theme, 30px top bar (`dd`, 4 workspace sounding ticks, title, `Mem %`, Day/Night toggle, `HH:MM`), 32px server-side title bar (`-`, `[]`, `x`), live `foot`.
+- `screenshots/v0.0.3-night-launcher.png`: ECDIS Night Sounding chart + centered single-column Applications launcher with live filtering.

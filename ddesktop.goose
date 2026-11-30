@@ -2,8 +2,9 @@
 import os;
 import src.zar;
 import src.core;
+import src.shell;
 
-let VERSION = "0.0.2";
+let VERSION = "0.0.3";
 
 // Execute deferred C side-effects produced by pure core::handle_ev().
 fn run_actions(st: core::CoreState&) {
@@ -29,6 +30,14 @@ fn run_actions(st: core::CoreState&) {
             zar::dd_pointer_axis(a.a, a.b / 10.0, a.c as u32);
         } else if a.kind == core::ACT_PTR_CLEAR {
             zar::dd_pointer_clear();
+        } else if a.kind == core::ACT_FETCH_TITLE {
+            let idx = core::find_win_idx(st, a.id);
+            if idx >= 0 {
+                let n = zar::dd_title(a.id, st.wins[idx].title);
+                st.wins[idx].title_len = n as u8;
+            }
+        } else if a.kind == core::ACT_SPAWN_APP {
+            zar::dd_spawn(core::app_cmd(a.a));
         }
     }
     st.action_count = 0;
@@ -39,6 +48,8 @@ fn main() {
     var startup_cmd: const u8[:] = "";
     var shot_path: const u8[:] = "";
     var quit_ms: u32 = 0;
+    var start_night = false;
+    var start_launcher = false;
 
     var i: i32 = 1;
     while i < argv.len as i32 {
@@ -46,7 +57,7 @@ fn main() {
             print(VERSION);
             exit(0);
         } else if argv[i] == "-h" || argv[i] == "--help" {
-            print("usage: ddesktop [-s <cmd>] [--screenshot <path.png>] [--quit-ms] [--version]");
+            print("usage: ddesktop [-s <cmd>] [--night] [--launcher] [--screenshot <path.png>] [--quit-ms] [--version]");
             exit(0);
         } else if argv[i] == "-s" && i + 1 < argv.len as i32 {
             startup_cmd = argv[i + 1];
@@ -56,6 +67,10 @@ fn main() {
             i = i + 1;
         } else if argv[i] == "--quit-ms" {
             quit_ms = 1200;
+        } else if argv[i] == "--night" {
+            start_night = true;
+        } else if argv[i] == "--launcher" {
+            start_launcher = true;
         }
         i = i + 1;
     }
@@ -67,6 +82,10 @@ fn main() {
 
     var st = default<core::CoreState>();
     core::core_init(st);
+    st.night = start_night;
+    st.launcher_open = start_launcher;
+    st.clock_hm = zar::dd_clock_hm();
+    st.mem_pct  = zar::dd_mem_pct();
     let start_ms = zar::dd_now_ms();
     var shot_taken = false;
 
@@ -76,9 +95,20 @@ fn main() {
     var cmds = default<zar::Cmd[1024]>();
 
     while st.running {
-        // Sleep indefinitely (-1) when idle; only wake periodically for scripted screenshot/quit.
-        let timeout: i32 = if (shot_path.len > 0 && !shot_taken) || quit_ms > 0 { 50 } else { -1 };
+        // Wake only at the minute boundary when idle (zero unnecessary wakeups).
+        let timeout: i32 = if (shot_path.len > 0 && !shot_taken) || quit_ms > 0 {
+            50
+        } else {
+            zar::dd_ms_to_next_min()
+        };
         zar::dd_wait(timeout);
+
+        let cur_hm = zar::dd_clock_hm();
+        if cur_hm != st.clock_hm {
+            st.clock_hm = cur_hm;
+            st.mem_pct  = zar::dd_mem_pct();
+            core::damage_all(st);
+        }
 
         let now = zar::dd_now_ms();
         if shot_path.len > 0 && !shot_taken && (now - start_ms) >= 900 {
@@ -96,7 +126,8 @@ fn main() {
             if ev.kind == zar::EV_OUTPUT_FRAME {
                 let oi = core::find_out_idx(st, ev.id);
                 if oi >= 0 && st.outs[oi].damaged {
-                    let cn = core::build_cmds(st, oi, cmds);
+                    zar::dd_text_reset();
+                    let cn = shell::build_scene(st, oi, cmds);
                     zar::dd_frame(ev.id, cmds[0..cn]);
                     st.outs[oi].damaged = false;
                 }

@@ -1,5 +1,6 @@
 c_sources = [
     "c/dd_ring.c",
+    "c/dd_text.c",
     "c/dd_gl.c",
     "c/dd_zar.c",
 ];
@@ -9,6 +10,7 @@ c_include = [
     "/usr/include/wlroots-0.20",
     "/usr/include/pixman-1",
     "/usr/include/libdrm",
+    "/usr/include/freetype2",
     "/usr/include/libpng16",
 ];
 
@@ -18,6 +20,7 @@ c_libs = [
     "xkbcommon",
     "GLESv2",
     "EGL",
+    "freetype",
     "png16",
     "m",
 ];

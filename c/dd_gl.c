@@ -9,6 +9,7 @@
  */
 #define WLR_USE_UNSTABLE
 #include "dd_gl.h"
+#include "dd_text.h"
 
 #include <GLES2/gl2.h>
 #include <GLES2/gl2ext.h>
@@ -433,6 +434,9 @@ void dd_gfx_render(
                                  c->x * scale, c->y * scale, c->w * scale, c->h * scale,
                                  c->f0 * scale, c->f1);
             }
+            break;
+        case DD_CMD_TEXT:
+            dd_text_draw_gl(out_w, out_h, c, scale);
             break;
         case DD_CMD_CURSOR:
             draw_rect(out_w, out_h,

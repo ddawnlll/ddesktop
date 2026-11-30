@@ -11,6 +11,7 @@
 #define WLR_USE_UNSTABLE
 #include "dd_gl.h"
 #include "dd_ring.h"
+#include "dd_text.h"
 #include "dd_zar.h"
 
 #include <fcntl.h>
@@ -65,6 +66,7 @@ typedef struct {
     struct wl_listener unmap;
     struct wl_listener commit;
     struct wl_listener destroy;
+    struct wl_listener set_title;
     struct wl_listener req_move;
     struct wl_listener req_resize;
     struct wl_listener req_max;
@@ -272,6 +274,12 @@ static void on_win_commit(struct wl_listener *l, void *data) {
     push_ev((dd_ev_t){ .kind = DD_EV_COMMIT, .id = w->id, .a = bw, .b = bh });
 }
 
+static void on_win_title(struct wl_listener *l, void *data) {
+    (void)data;
+    dd_win_t *w = wl_container_of(l, w, set_title);
+    push_ev((dd_ev_t){ .kind = DD_EV_TITLE, .id = w->id });
+}
+
 static void on_win_req_move(struct wl_listener *l, void *data) {
     (void)data;
     dd_win_t *w = wl_container_of(l, w, req_move);
@@ -307,6 +315,7 @@ static void on_win_destroy(struct wl_listener *l, void *data) {
     wl_list_remove(&w->unmap.link);
     wl_list_remove(&w->commit.link);
     wl_list_remove(&w->destroy.link);
+    wl_list_remove(&w->set_title.link);
     wl_list_remove(&w->req_move.link);
     wl_list_remove(&w->req_resize.link);
     wl_list_remove(&w->req_max.link);
@@ -343,6 +352,8 @@ static void on_new_toplevel(struct wl_listener *l, void *data) {
     wl_signal_add(&tl->base->surface->events.commit, &slot->commit);
     slot->destroy.notify = on_win_destroy;
     wl_signal_add(&tl->events.destroy, &slot->destroy);
+    slot->set_title.notify = on_win_title;
+    wl_signal_add(&tl->events.set_title, &slot->set_title);
     slot->req_move.notify = on_win_req_move;
     wl_signal_add(&tl->events.request_move, &slot->req_move);
     slot->req_resize.notify = on_win_req_resize;
@@ -584,6 +595,8 @@ bool dd_init(void) {
     g_new_input.notify = on_new_input;
     wl_signal_add(&g_backend->events.new_input, &g_new_input);
 
+    dd_text_init();
+
     const char *sock = wl_display_add_socket_auto(g_dpy);
     if (!sock) return false;
     snprintf(g_socket_name, sizeof(g_socket_name), "%s", sock);
@@ -599,6 +612,7 @@ bool dd_init(void) {
 }
 
 void dd_shutdown(void) {
+    dd_text_shutdown();
     dd_gfx_shutdown();
     if (g_dpy) {
         wl_display_destroy_clients(g_dpy);
@@ -660,6 +674,15 @@ int32_t dd_wait(int32_t timeout_ms) {
 
 int32_t dd_drain(dd_ev_slice_t out) {
     return dd_ring_drain(&g_ring, out.data, (int32_t)out.len);
+}
+
+int32_t dd_title(uint32_t id, dd_bytes_t out) {
+    dd_win_t *w = find_win(id);
+    if (!w || !w->toplevel || !w->toplevel->title || !out.data || out.len <= 0) return 0;
+    size_t n = strlen(w->toplevel->title);
+    if ((int64_t)n > out.len) n = (size_t)out.len;
+    memcpy(out.data, w->toplevel->title, n);
+    return (int32_t)n;
 }
 
 int32_t dd_configure(uint32_t id, int32_t w_px, int32_t h_px,
@@ -788,4 +811,33 @@ int32_t dd_spawn(dd_str_t cmd) {
         _exit(127);
     }
     return (int32_t)pid;
+}
+
+int32_t dd_clock_hm(void) {
+    time_t t = time(NULL);
+    struct tm tm;
+    localtime_r(&t, &tm);
+    return tm.tm_hour * 100 + tm.tm_min;
+}
+
+int32_t dd_ms_to_next_min(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    struct tm tm;
+    localtime_r(&ts.tv_sec, &tm);
+    int rem = (60 - tm.tm_sec) * 1000 - (int)(ts.tv_nsec / 1000000L) + 20;
+    return rem > 50 ? rem : 50;
+}
+
+int32_t dd_mem_pct(void) {
+    FILE *f = fopen("/proc/meminfo", "r");
+    if (!f) return 0;
+    int64_t total = 0, avail = 0;
+    char line[128];
+    while (fgets(line, sizeof(line), f)) {
+        if (strncmp(line, "MemTotal:", 9) == 0)     total = strtoll(line + 9, NULL, 10);
+        else if (strncmp(line, "MemAvailable:", 13) == 0) avail = strtoll(line + 13, NULL, 10);
+    }
+    fclose(f);
+    return total > 0 ? (int32_t)(((total - avail) * 100) / total) : 0;
 }

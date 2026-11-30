@@ -66,7 +66,7 @@ fn main() {
 
     // Super+2 switches to empty workspace 1 -> focus clears to 0; Super+1 returns -> focus 20.
     core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 50, b: zar::MOD_SUPER, c: 3, d: 0, time_ms: 11, rsv: 0 });
-    assert_eq(st.cur_ws as i32, 1, "Super+2 switches to workspace 1");
+    assert_eq(st.cur_ws, 1, "Super+2 switches to workspace 1");
     assert_eq(st.focus_id as i32, 0, "empty workspace clears focus");
     core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 49, b: zar::MOD_SUPER, c: 2, d: 0, time_ms: 12, rsv: 0 });
     assert_eq(st.focus_id as i32, 20, "returning to ws 0 restores focus");
@@ -80,6 +80,23 @@ fn main() {
     core::handle_ev(st, zar::Ev { kind: zar::EV_BUTTON, sub: 0, id: 0, a: zar::BTN_LEFT, b: ox + 40, c: oy + 50, d: zar::MOD_SUPER, time_ms: 16, rsv: 0 });
     assert_eq(st.wins[idx20].box.x, ox + 30, "drag move updates x");
     assert_eq(st.wins[idx20].box.y, oy + 40, "drag move updates y");
+
+    // v0.0.3 Shell tests: launcher open, live filter "foo" -> matches only "foot", bar Day/Night toggle.
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 32, b: zar::MOD_SUPER, c: 57, d: 0, time_ms: 17, rsv: 0 });
+    assert_eq(if st.launcher_open { 1 } else { 0 }, 1, "Super+Space opens launcher");
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 102, b: 0, c: 33, d: 102, time_ms: 18, rsv: 0 });
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 111, b: 0, c: 24, d: 111, time_ms: 19, rsv: 0 });
+    assert_eq(core::launcher_match_count(st), 2, "filter 'fo' matches foot and firefox");
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 111, b: 0, c: 24, d: 111, time_ms: 20, rsv: 0 });
+    assert_eq(core::launcher_match_count(st), 1, "filter 'foo' matches only foot");
+    st.action_count = 0;
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: zar::KEY_Return, b: 0, c: 28, d: 0, time_ms: 20, rsv: 0 });
+    assert_eq(if st.launcher_open { 1 } else { 0 }, 0, "Enter closes launcher");
+    assert_eq(st.actions[0].kind, core::ACT_SPAWN_APP, "Enter emits ACT_SPAWN_APP");
+
+    // Clicking Day/Night chip in top bar toggles night theme.
+    core::handle_ev(st, zar::Ev { kind: zar::EV_BUTTON, sub: 1, id: 0, a: zar::BTN_LEFT, b: 1280 - 100, c: 12, d: 0, time_ms: 21, rsv: 0 });
+    assert_eq(if st.night { 1 } else { 0 }, 1, "clicking Day/Night chip toggles night");
 
     print("PASS: test_core (all assertions)");
 }
