@@ -1,0 +1,10 @@
+ddesktop
+*.o
+*.a
+*.so
+experiments/exp_*
+tests/test_*
+tests/fuzz_*
+build/
+.goose/
+*.log

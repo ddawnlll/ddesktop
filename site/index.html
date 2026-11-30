@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en" data-l="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ddesktop — the desktop</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..500&display=swap" rel="stylesheet">
+<style>
+/* VOICE   plain and exact; numbers are labelled as targets or measurements, never blurred
+   IDEA    a nautical chart: depth zones in flat tints, hairline isobaths, soundings in italic, a graduated neatline, a title cartouche
+   PICTURE the working desktop mock-up drawn as the chart itself, framed by a scale in logical pixels that tracks the focused window
+   COLOUR  chart white, two water tints, ink; magenta only for caution (the driver budget, gates, changed bytes)
+   TYPE    Newsreader (titles, prose, italic for water), IBM Plex Sans (labels, the desktop UI), IBM Plex Mono (data) — scale 1.333 on 17px */
+
+/* ---------- tokens: one source, OKLCH ---------- */
+:root{
+  --day-bg:oklch(.985 .004 230);   --night-bg:oklch(.165 .02 240);
+  --day-surface:oklch(.998 .002 230); --night-surface:oklch(.205 .022 240);
+  --day-fg:oklch(.24 .025 245);    --night-fg:oklch(.91 .012 235);
+  --day-muted:oklch(.47 .025 240); --night-muted:oklch(.71 .02 235);
+  --day-border:oklch(.83 .02 235); --night-border:oklch(.34 .025 240);
+  --day-w1:oklch(.895 .04 230);    --night-w1:oklch(.255 .04 235);
+  --day-w2:oklch(.945 .022 230);   --night-w2:oklch(.205 .03 235);
+  --day-iso:oklch(.72 .06 232);    --night-iso:oklch(.42 .05 235);
+  --day-land:oklch(.915 .075 95);  --night-land:oklch(.29 .035 95);
+  --day-accent:oklch(.52 .19 355); --night-accent:oklch(.74 .13 355);
+  --day-focus:oklch(.52 .13 235);  --night-focus:oklch(.76 .1 235);
+  --day-water:oklch(.47 .1 240);   --night-water:oklch(.75 .08 235);
+  color-scheme:light dark;
+  --bg:light-dark(var(--day-bg),var(--night-bg));--surface:light-dark(var(--day-surface),var(--night-surface));
+  --fg:light-dark(var(--day-fg),var(--night-fg));--muted:light-dark(var(--day-muted),var(--night-muted));
+  --border:light-dark(var(--day-border),var(--night-border));--w1:light-dark(var(--day-w1),var(--night-w1));
+  --w2:light-dark(var(--day-w2),var(--night-w2));--iso:light-dark(var(--day-iso),var(--night-iso));
+  --accent:light-dark(var(--day-accent),var(--night-accent));--accent-fg:oklch(.99 0 0);
+  --focus:light-dark(var(--day-focus),var(--night-focus));--water:light-dark(var(--day-water),var(--night-water));
+  --serif:"Newsreader",Georgia,serif;--sans:"IBM Plex Sans","Helvetica Neue",sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace;
+  --t-1:12.75px;--t0:17px;--t1:22.7px;--t2:30.2px;--t3:40.3px;--t4:53.7px;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--s8:64px;--s9:96px;
+  --r:3px;--pill:999px;
+  --ease:cubic-bezier(.22,.8,.3,1);--ease-in:cubic-bezier(.5,0,.75,.2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:var(--t0)/1.6 var(--serif);font-optical-sizing:auto;overflow-x:clip}
+:root[data-l=tr] .en,:root:not([data-l=tr]) .tr{display:none!important}
+a{color:var(--water);text-underline-offset:3px;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.mono{font-family:var(--mono);font-size:.86em}
+.sea{font-style:italic;color:var(--water)}
+.wrap{max-width:1280px;margin:0 auto;padding:0 max(4vw,var(--s4))}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--s5)}
+section{padding:var(--s9) 0 var(--s8);border-top:1px solid var(--border)}
+h1,h2,h3{font-family:var(--serif);font-weight:560;margin:0;text-wrap:balance;letter-spacing:-.005em}
+h2{font-size:var(--t3);line-height:1.08;margin-bottom:var(--s3)}
+h3{font-size:var(--t1);line-height:1.2;font-weight:540}
+p{margin:0 0 var(--s4);max-width:68ch}
+.lead{font-size:var(--t1);line-height:1.4;color:var(--fg);max-width:46ch}
+.small{font-size:var(--t-1);color:var(--muted);font-family:var(--sans)}
+
+/* header */
+header.top{border-bottom:1px solid var(--border)}
+.bar{display:flex;align-items:center;gap:var(--s5);min-height:60px;flex-wrap:wrap}
+.word{font:600 21px var(--serif);color:var(--fg);text-decoration:none;letter-spacing:-.01em}
+.nav{display:flex;gap:var(--s1) var(--s5);flex-wrap:wrap;margin-right:auto;font:500 15px var(--sans)}
+.nav a{color:var(--muted);text-decoration:none;padding:var(--s3) 0}
+.nav a:hover{color:var(--fg)}
+.btn{font:500 15px var(--sans);min-height:40px;padding:0 var(--s4);border-radius:var(--r);border:1px solid var(--border);background:var(--surface);cursor:pointer;transition:background-color .12s,border-color .12s}
+.btn:hover{border-color:var(--fg)}
+.btn:active{background:var(--w2)}
+.btn.primary{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.btn.primary:hover{background:color-mix(in oklch,var(--fg) 85%,var(--bg))}
+@media(max-width:620px){.nav{order:3;width:100%;flex-wrap:nowrap;overflow-x:auto;gap:0 var(--s4);margin-right:0}.nav a{flex:none}.bar>.btn{margin-left:auto}}
+
+/* cartouche */
+.cart{text-align:center;padding:var(--s7) 0 var(--s6);display:grid;justify-items:center;gap:var(--s2)}
+.cart .ed{font:var(--t-1)/1.4 var(--sans);color:var(--muted)}
+.cart h1{font-size:var(--t4);line-height:1;font-weight:600;letter-spacing:-.015em}
+.cart .sub{font:italic 400 var(--t1)/1.2 var(--serif);color:var(--water);margin:0}
+.cart .rule{width:min(420px,70%);height:0;border-top:1px solid var(--fg);border-bottom:1px solid var(--fg);padding-top:2px;margin:var(--s2) 0}
+.cart p{margin:0;max-width:52ch}
+.cart .tg{font:var(--t-1)/1.5 var(--mono);color:var(--muted)}
+.cart .tg b{color:var(--fg);font-weight:500}
+
+/* the chart: neatline + mock-up */
+.chart{position:relative;padding:22px 0 0 34px}
+.scale{position:absolute;background:var(--bg)}
+.scale.x{left:34px;right:0;top:12px;height:8px;border:1px solid var(--fg);background:repeating-linear-gradient(90deg,var(--fg) 0 6.25%,var(--surface) 6.25% 12.5%)}
+.scale.y{top:22px;bottom:0;left:24px;width:8px;border:1px solid var(--fg);background:repeating-linear-gradient(180deg,var(--fg) 0 10%,var(--surface) 10% 20%)}
+.lab{position:absolute;font:italic 12px/1 var(--serif);color:var(--muted);font-variant-numeric:tabular-nums}
+.lab.x{top:-2px;transform:translateX(-50%)}
+.lab.y{left:0;width:20px;text-align:right;transform:translateY(-50%)}
+.pin{position:absolute;width:0;height:0;transition:transform .12s var(--ease)}
+.pin.x{top:20px;border-left:5px solid transparent;border-right:5px solid transparent;border-top:7px solid var(--accent);margin-left:-5px}
+.pin.y{left:32px;border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:7px solid var(--accent);margin-top:-5px}
+.screen{position:relative;width:100%;aspect-ratio:16/10;overflow:hidden;border:1px solid var(--fg);touch-action:none;user-select:none;-webkit-user-select:none;background:var(--w2)}
+@media(max-width:620px){.chart{padding:14px 0 0 18px}.scale.x{left:18px;top:6px;height:6px}.scale.y{left:10px;top:14px;width:6px}.lab{display:none}.pin.x{top:12px}.pin.y{left:16px}}
+
+/* desktop product tokens, mapped from the same base tokens */
+.desk{position:absolute;left:0;top:0;width:1280px;height:800px;transform-origin:0 0;font:13px/1.4 var(--sans);color:var(--k-fg)}
+.desk[data-mode=day]{--k-bg:var(--day-bg);--k-surface:var(--day-surface);--k-fg:var(--day-fg);--k-muted:var(--day-muted);--k-border:var(--day-border);--k-w1:var(--day-w1);--k-w2:var(--day-w2);--k-iso:var(--day-iso);--k-land:var(--day-land);--k-accent:var(--day-accent);--k-water:var(--day-water)}
+.desk[data-mode=night]{--k-bg:var(--night-bg);--k-surface:var(--night-surface);--k-fg:var(--night-fg);--k-muted:var(--night-muted);--k-border:var(--night-border);--k-w1:var(--night-w1);--k-w2:var(--night-w2);--k-iso:var(--night-iso);--k-land:var(--night-land);--k-accent:var(--night-accent);--k-water:var(--night-water)}
+#sea,#snd{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.dbar{position:absolute;left:0;right:0;top:0;height:30px;display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;gap:14px;padding:0 10px;background:color-mix(in oklch,var(--k-surface) 90%,transparent);border-bottom:1px solid var(--k-border);z-index:500}
+.desk:not([data-blur=off]) .dbar{backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.ddm{border:0;background:none;font:600 16px var(--serif);color:var(--k-fg);cursor:pointer;padding:0 6px;height:30px;border-radius:var(--r)}
+.ddm:hover{background:var(--k-w1)}
+.wsb{display:flex}
+.wsb button{border:0;background:none;width:24px;height:30px;cursor:pointer;display:grid;place-items:center;padding:0;border-radius:var(--r)}
+.wsb button:hover{background:var(--k-w1)}
+.wsb i{display:block;width:4px;height:12px;border:1.25px solid var(--k-muted)}
+.wsb button.empty i{border-style:dotted}
+.wsb button.on i{background:var(--k-fg);border-color:var(--k-fg)}
+.ft{justify-self:center;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:520px}
+.tray{display:flex;align-items:center;gap:12px;color:var(--k-muted)}
+.tray svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round}
+.clk{font:500 13px var(--mono);color:var(--k-fg);font-variant-numeric:tabular-nums}
+.layer{position:absolute;inset:0}
+.win{position:absolute;background:var(--k-surface);color:var(--k-fg);border:1px solid color-mix(in oklch,var(--k-fg) 38%,transparent);border-radius:var(--r);display:flex;flex-direction:column;overflow:hidden}
+.win.focus{border-color:var(--k-fg);box-shadow:0 0 0 1px var(--k-fg)}
+.tb{height:32px;flex:none;display:flex;align-items:center;padding:0 4px 0 12px;border-bottom:1px solid var(--k-border);cursor:grab;background:var(--k-surface)}
+.win.focus .tb{background:var(--k-w2)}
+.tb:active{cursor:grabbing}
+.tt{flex:1;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.win:not(.focus) .tt{color:var(--k-muted)}
+.wbtn{border:0;background:none;width:28px;height:28px;border-radius:var(--r);cursor:pointer;display:grid;place-items:center;color:var(--k-muted);padding:0}
+.wbtn:hover{background:var(--k-w1);color:var(--k-fg)}
+.wbtn:active{background:var(--k-iso)}
+.wbtn.x:hover{background:var(--k-accent);color:var(--accent-fg)}
+.wbtn svg{width:12px;height:12px;stroke:currentColor;stroke-width:1.25;fill:none;stroke-linecap:round}
+.wb{flex:1;overflow:hidden;position:relative}
+.rz{position:absolute;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize}
+.open{animation:wopen 160ms var(--ease) both}
+.close{animation:wclose 120ms var(--ease-in) both}
+@keyframes wopen{from{opacity:0;transform:translateY(6px) scale(.97)}}
+@keyframes wclose{to{opacity:0;transform:scale(.98)}}
+.log{margin:0;padding:12px 14px;font:12.5px/1.6 var(--mono);color:var(--k-fg);white-space:pre;height:100%;overflow:hidden}
+.log .k{color:var(--k-water)}.log .p{color:var(--k-muted)}
+.set{padding:16px 18px;display:grid;gap:14px}
+.row{display:grid;grid-template-columns:90px auto;align-items:center;gap:10px;justify-content:start}
+.row>span{color:var(--k-muted)}
+.seg{display:inline-flex;border:1px solid var(--k-border);border-radius:var(--r);padding:2px;gap:2px}
+.seg button{border:0;background:none;border-radius:2px;padding:5px 12px;cursor:pointer;color:var(--k-fg);font:500 13px var(--sans)}
+.seg button:hover{background:var(--k-w2)}
+.seg button[aria-pressed=true]{background:var(--k-fg);color:var(--k-surface)}
+.cost{margin:-8px 0 0 100px;font:12px var(--mono);color:var(--k-muted)}
+.act{padding:14px 18px;display:grid;gap:7px}
+.act .r{display:grid;grid-template-columns:168px 1fr 40px;gap:10px;align-items:center;font-size:12.5px}
+.act .t{height:6px;background:var(--k-w2);border:1px solid var(--k-border)}
+.act .t i{display:block;height:100%;background:var(--k-muted)}
+.act .r.warn .t i{background:var(--k-accent)}
+.act .v{font:12px var(--mono);text-align:right;font-variant-numeric:tabular-nums}
+.act small{color:var(--k-muted);font-size:11.5px;margin-top:4px}
+.launch{position:absolute;left:50%;top:150px;width:440px;margin-left:-220px;border-radius:var(--r);background:var(--k-surface);border:1px solid var(--k-fg);z-index:600;padding:8px;color:var(--k-fg);transform-origin:20px -120px}
+.launch.in{animation:lin 140ms var(--ease) both}
+@keyframes lin{from{opacity:0;transform:scale(.98)}}
+.launch label{display:block;font:500 11.5px var(--sans);color:var(--k-muted);padding:6px 8px 0}
+.launch input{width:100%;border:0;border-bottom:1px solid var(--k-border);background:none;color:var(--k-fg);font:500 18px var(--sans);padding:4px 8px 10px;outline:none}
+.launch input:focus{border-bottom-color:var(--k-fg)}.launch input::-webkit-search-cancel-button{display:none}
+.launch ul{list-style:none;margin:6px 0 0;padding:0}
+.launch li{display:grid;grid-template-columns:26px 1fr auto;gap:10px;align-items:center;padding:7px 8px;border-radius:var(--r);cursor:pointer}
+.launch li:hover{background:var(--k-w2)}
+.launch li[aria-selected=true]{background:var(--k-w1)}
+.launch li b{font-weight:500}
+.launch li em{font-style:normal;color:var(--k-muted);font-size:12px}
+.launch .empty{padding:10px 8px;color:var(--k-muted)}
+.ico{width:22px;height:22px;border:1.25px solid var(--k-fg);border-radius:var(--r);display:grid;place-items:center;font:500 10px var(--mono);color:var(--k-fg)}
+.toast{position:absolute;right:12px;top:42px;width:300px;background:var(--k-surface);color:var(--k-fg);border:1px solid var(--k-fg);border-radius:var(--r);padding:10px 14px;z-index:700;transition:transform .18s var(--ease),opacity .18s;transform:translateX(16px);opacity:0;pointer-events:none}
+.toast.on{transform:none;opacity:1}
+.toast b{display:block;font-weight:600;margin-bottom:2px}
+.toast span{color:var(--k-muted)}
+
+/* chart notes under the mock-up */
+.notes{margin-top:var(--s5);row-gap:var(--s5)}
+.notes .a{grid-column:1/span 7}.notes .b{grid-column:9/span 4}
+.cap{font:500 14px var(--sans);margin:0 0 var(--s2)}
+.hex{font:12.5px/1.65 var(--mono);color:var(--muted);overflow-x:auto;margin:0;white-space:pre;font-variant-numeric:tabular-nums}
+.hex b{color:var(--fg);font-weight:500}.hex .c{color:var(--accent);font-weight:500}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px var(--s4);font:14px/1.6 var(--mono);margin:0;font-variant-numeric:tabular-nums}
+.kv dt{color:var(--muted)}.kv dd{margin:0;text-align:right}
+.hint{font-size:15px;color:var(--muted);margin-top:var(--s3)}
+@media(max-width:860px){.notes .a,.notes .b{grid-column:1/-1}.hex{font-size:10.5px}}
+
+/* soundings */
+.sd .txt{grid-column:1/span 5}.sd .fig{grid-column:7/span 6}
+table{border-collapse:collapse;width:100%;font:15px/1.45 var(--sans)}
+th{text-align:left;font-weight:500;color:var(--muted);font-size:13px;padding:var(--s2) var(--s3) var(--s2) 0;border-bottom:1px solid var(--fg)}
+td{padding:var(--s3) var(--s3) var(--s3) 0;border-bottom:1px solid var(--border);vertical-align:top}
+td.n,th.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap;padding-right:0}
+#cells{display:block;width:100%}
+.legend{list-style:none;padding:0;margin:var(--s4) 0 0;display:grid;gap:var(--s1);font:14px var(--sans)}
+.legend li{display:grid;grid-template-columns:14px 1fr auto;gap:var(--s2);align-items:center}
+.legend i{width:12px;height:12px}
+.legend span{font:13px var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
+@media(max-width:900px){.sd .txt,.sd .fig{grid-column:1/-1}.sd .fig{margin-top:var(--s6)}}
+
+/* construction */
+.dia{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,.55fr) minmax(0,1fr);margin:var(--s6) 0;border-top:1px solid var(--fg);border-bottom:1px solid var(--fg)}
+.dia .col{padding:var(--s5) var(--s5) var(--s5) 0}
+.dia .col+.col{padding-left:var(--s5);border-left:1px solid var(--border)}
+.dia h3{margin-bottom:var(--s2)}
+.dia ul{margin:0;padding:0;list-style:none;font:15px/1.5 var(--sans)}
+.dia li{padding:6px 0;border-top:1px solid var(--border)}
+.dia .note{font-size:15px;color:var(--muted);margin:var(--s3) 0 0;font-style:italic}
+.dia .mid{display:grid;align-content:center;gap:var(--s6)}
+.flow{font:13px/1.4 var(--sans);color:var(--muted);text-align:center}
+.flow svg{display:block;width:100%;height:14px;overflow:visible}
+.flow line{stroke:var(--fg);stroke-width:1.25}
+.flow.back line{stroke:var(--water)}
+.flow b{display:block;font:500 13px var(--mono);color:var(--fg)}
+.dia .core h3::after{content:"";display:block;width:32px;border-top:2px solid var(--fg);margin-top:var(--s2)}
+pre.code{background:var(--w2);border:1px solid var(--border);border-radius:var(--r);padding:var(--s4) var(--s5);font:14px/1.6 var(--mono);overflow-x:auto;margin:0}
+pre.code .c{color:var(--water);font-style:italic}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--s5)}
+@media(max-width:860px){.dia{grid-template-columns:minmax(0,1fr)}.dia .col+.col{padding-left:0;border-left:0;border-top:1px solid var(--border)}.dia .mid{padding:var(--s4) 0;gap:var(--s4)}.two{grid-template-columns:minmax(0,1fr)}}
+
+/* motion */
+.labx .ctl{grid-column:1/span 4}.labx .plot{grid-column:6/span 7}
+.seg2{display:inline-flex;flex-wrap:wrap;border:1px solid var(--border);border-radius:var(--r);padding:2px;gap:2px;margin-bottom:var(--s5)}
+.seg2 button{border:0;background:none;border-radius:2px;min-height:40px;padding:0 var(--s3);font:500 14px var(--sans);cursor:pointer}
+.seg2 button:hover{background:var(--w2)}
+.seg2 button[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+.slider{display:grid;grid-template-columns:1fr auto;gap:var(--s1) var(--s3);font:15px var(--sans);margin:0 0 var(--s5)}
+.slider input{grid-column:1/-1;width:100%;accent-color:var(--fg);height:28px}
+.slider output{font:14px var(--mono)}
+.formula{font:italic var(--t1)/1.3 var(--serif);margin:0 0 var(--s4)}
+.curve{position:relative;height:280px;border-left:1px solid var(--fg);border-bottom:1px solid var(--fg)}
+.curve canvas{position:absolute;inset:0;width:100%;height:100%}
+.track{position:relative;height:120px;margin-top:var(--s5);background:var(--w2);border:1px solid var(--border);overflow:hidden}
+.chip{position:absolute;left:50%;top:50%;width:150px;height:80px;margin:-40px 0 0 -75px;background:var(--surface);border:1px solid var(--fg);box-shadow:0 0 0 1px var(--fg);border-radius:var(--r)}
+.chip::before{content:"";position:absolute;left:0;right:0;top:0;height:16px;border-bottom:1px solid var(--border);background:var(--w2)}
+@media(max-width:860px){.labx .ctl,.labx .plot{grid-column:1/-1}.labx .plot{margin-top:var(--s5)}}
+
+/* course */
+.course{list-style:none;margin:var(--s6) 0 0;padding:0;position:relative}
+.course::before{content:"";position:absolute;left:7px;top:10px;bottom:10px;border-left:1.25px solid var(--fg)}
+.wp{display:grid;grid-template-columns:28px 96px minmax(0,1fr) minmax(0,auto);gap:0 var(--s5);padding:var(--s3) 0;border-bottom:1px solid var(--border);align-items:baseline}
+.wp::before{content:"";width:9px;height:9px;border:1.25px solid var(--fg);background:var(--bg);border-radius:50%;position:relative;left:2px;top:1px}
+.wp .v{font:500 15px var(--mono)}
+.wp h3{font-size:var(--t0);font-weight:600;display:inline}
+.wp p{display:inline;margin:0;color:var(--muted);font-size:16px}
+.gate{font:500 13px var(--mono);color:var(--accent);white-space:nowrap;display:inline-flex;align-items:center;gap:var(--s2)}
+.gate::before{content:"";width:7px;height:7px;transform:rotate(45deg);border:1.25px solid var(--accent)}
+@media(max-width:720px){.wp{grid-template-columns:28px minmax(0,1fr)}.wp>*:not(:first-child){grid-column:2}.wp .gate{margin-top:var(--s1)}}
+
+footer{border-top:1px solid var(--fg);padding:var(--s6) 0 var(--s8)}
+footer .grid>div{grid-column:span 6}
+footer p{font-size:15px;color:var(--muted)}
+.links{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s5);font:15px var(--sans)}
+@media(max-width:720px){footer .grid>div{grid-column:1/-1}}
+
+@media(prefers-reduced-motion:reduce){
+  .open{animation:fade 120ms both}.close{animation:fade 120ms reverse both}.launch.in{animation:fade 120ms both}
+  @keyframes fade{from{opacity:0}}
+  .toast{transition:opacity .15s}.pin{transition:none}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap bar">
+  <a class="word" href="#top">ddesktop</a>
+  <nav class="nav" aria-label="Sections">
+    <a href="#soundings"><span class="en">Soundings</span><span class="tr">İskandil</span></a>
+    <a href="#construction"><span class="en">Construction</span><span class="tr">Yapı</span></a>
+    <a href="#rules"><span class="en">Rules</span><span class="tr">Kurallar</span></a>
+    <a href="#motion"><span class="en">Motion</span><span class="tr">Hareket</span></a>
+    <a href="#course"><span class="en">Course</span><span class="tr">Rota</span></a>
+  </nav>
+  <button class="btn" id="lang" type="button"><span class="en">Türkçe</span><span class="tr">English</span></button>
+</div></header>
+
+<main id="top">
+<div class="wrap">
+  <div class="cart">
+    <span class="ed"><span class="en">Edition 0.0, December 2026</span><span class="tr">Baskı 0.0, Aralık 2026</span></span>
+    <h1>ddesktop</h1>
+    <p class="sub">the desktop</p>
+    <div class="rule" aria-hidden="true"></div>
+    <p><span class="en">A Wayland desktop in one process and one thread, written in Goose. Compositor, window manager, bar, launcher, settings and lock screen are drawn as one scene.</span><span class="tr">Tek süreç ve tek thread'de çalışan, Goose ile yazılan bir Wayland masaüstü. Compositor, pencere yöneticisi, bar, launcher, ayarlar ve kilit ekranı tek sahne olarak çizilir.</span></p>
+    <p class="tg"><span class="en">Soundings in MiB. Targets, idle, no clients:</span><span class="tr">Derinlikler MiB cinsinden. Hedefler, boşta, istemci yok:</span> RSS <b>16</b> · PSS <b>10</b> · private <b>6</b></p>
+  </div>
+
+  <div class="chart" id="chart">
+    <div class="scale x" aria-hidden="true"></div><div class="scale y" aria-hidden="true"></div>
+    <div id="labs" aria-hidden="true"></div>
+    <i class="pin x" id="pinx" aria-hidden="true"></i><i class="pin y" id="piny" aria-hidden="true"></i>
+    <div class="screen" id="screen" role="application" aria-label="Interactive mock-up of the ddesktop design">
+      <div class="desk" id="desk" data-mode="day" data-blur="wallpaper">
+        <canvas id="sea" aria-hidden="true"></canvas><canvas id="snd" aria-hidden="true"></canvas>
+        <div class="layer" id="layer"></div>
+        <div class="dbar">
+          <button class="ddm" id="ddm" type="button" aria-label="Open launcher">dd</button>
+          <div class="wsb" id="wsb"></div>
+          <div class="ft" id="ft"></div>
+          <div class="tray" aria-hidden="true">
+            <svg viewBox="0 0 16 16"><path d="M1.5 6.5a9 9 0 0 1 13 0M4 9a5.6 5.6 0 0 1 8 0M6.3 11.5a2.5 2.5 0 0 1 3.4 0"/></svg>
+            <svg viewBox="0 0 16 16"><path d="M2.5 6h2.5l3.5-3v10L5 10H2.5zM11 5.5a3.5 3.5 0 0 1 0 5"/></svg>
+            <svg viewBox="0 0 16 16"><rect x="1.5" y="4.5" width="11" height="7" rx="1.5"/><path d="M14.5 7v2M3.5 6.5h5v3h-5z"/></svg>
+            <span class="clk" id="clk">--:--</span>
+          </div>
+        </div>
+        <div class="launch" id="launch" hidden>
+          <label for="q"><span class="en">Applications</span><span class="tr">Uygulamalar</span></label>
+          <input id="q" type="search" autocomplete="off" spellcheck="false">
+          <ul id="res" role="listbox" aria-label="Results"></ul>
+        </div>
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid notes">
+    <div class="a">
+      <p class="cap"><span class="en">Focused window record, <span class="mono">struct Win</span>, 128 bytes</span><span class="tr">Odaktaki pencerenin kaydı, <span class="mono">struct Win</span>, 128 bayt</span></p>
+      <pre class="hex" id="hex" aria-label="Hex dump of the focused window record"></pre>
+    </div>
+    <div class="b">
+      <p class="cap"><span class="en">Scene</span><span class="tr">Sahne</span></p>
+      <dl class="kv">
+        <dt><span class="en">windows</span><span class="tr">pencere</span></dt><dd id="sWin">0</dd>
+        <dt><span class="en">animations</span><span class="tr">animasyon</span></dt><dd id="sAnim">0</dd>
+        <dt><span class="en">frames drawn</span><span class="tr">çizilen kare</span></dt><dd id="sFr">0</dd>
+        <dt><span class="en">frames, last second</span><span class="tr">kare, son saniye</span></dt><dd id="sHz">0</dd>
+      </dl>
+      <p class="hint"><span class="en">An interactive mock-up of the design, not shipped software. Drag a title bar; the marks on the frame follow the window's x and y. Press / for the launcher.</span><span class="tr">Tasarımın etkileşimli maketi, yayınlanmış yazılım değil. Bir başlık çubuğunu sürükle; çerçevedeki işaretler pencerenin x ve y değerini izler. Launcher için / tuşuna bas.</span></p>
+    </div>
+  </div>
+</div>
+
+<section id="soundings" style="margin-top:var(--s8)">
+  <div class="wrap grid sd">
+    <div class="txt">
+      <h2><span class="en">Soundings</span><span class="tr">İskandil</span></h2>
+      <p class="lead"><span class="en">labwc's resident set and ddesktop's ceiling at the same scale. One cell is 64 KiB.</span><span class="tr">labwc'nin resident set'i ve ddesktop'un tavanı aynı ölçekte. Bir hücre 64 KiB.</span></p>
+      <p><span class="en">RSS counts shared library pages in full and includes every client buffer the compositor maps. One full-screen 1440p <span class="mono">wl_shm</span> buffer is 14 MiB. Much of labwc's 103 MB is probably shared with other processes, so each ddesktop release reports three numbers.</span><span class="tr">RSS paylaşılan kütüphane sayfalarını tam sayar ve compositor'un mapladığı her istemci buffer'ını içerir. Tek bir tam ekran 1440p <span class="mono">wl_shm</span> buffer'ı 14 MiB. labwc'nin 103 MB'ının büyük kısmı muhtemelen başka süreçlerle paylaşılıyor; bu yüzden her ddesktop sürümü üç sayı yayınlar.</span></p>
+      <table>
+        <thead><tr><th><span class="en">Metric</span><span class="tr">Metrik</span></th><th><span class="en">Counts</span><span class="tr">Neyi sayar</span></th><th class="n"><span class="en">bar, measured</span><span class="tr">bar, ölçülen</span></th></tr></thead>
+        <tbody>
+          <tr><td>RSS</td><td><span class="en">Every resident page, shared or not</span><span class="tr">Bellekteki her sayfa, paylaşılsın ya da paylaşılmasın</span></td><td class="n">10.3 MB</td></tr>
+          <tr><td>PSS</td><td><span class="en">Shared pages divided among the processes that map them</span><span class="tr">Paylaşılan sayfalar, onları map eden süreçler arasında bölünür</span></td><td class="n">2.6 MB</td></tr>
+          <tr><td><span class="en">Private dirty</span><span class="tr">Private dirty</span></td><td><span class="en">Pages written by this process alone</span><span class="tr">Yalnızca bu sürecin yazdığı sayfalar</span></td><td class="n">1.4 MB</td></tr>
+        </tbody>
+      </table>
+      <p class="small" style="margin-top:var(--s3)"><span class="en">bar figures from its README: labwc 0.20.3, CachyOS, 2560×1440.</span><span class="tr">bar rakamları README'sinden: labwc 0.20.3, CachyOS, 2560×1440.</span></p>
+    </div>
+    <div class="fig">
+      <canvas id="cells" role="img" aria-label="ddesktop's 16 MiB ceiling as 256 cells beside labwc's 103 MB RSS as about 1,570 cells"></canvas>
+      <ul class="legend" id="legend"></ul>
+    </div>
+  </div>
+</section>
+
+<section id="construction">
+  <div class="wrap">
+    <h2><span class="en">Construction</span><span class="tr">Yapı</span></h2>
+    <div class="two">
+      <p><span class="en">Goose has no heap and no function pointers, so C code cannot call into it. Wayland libraries work through callbacks. ddesktop keeps every callback in a thin C layer that writes a 32-byte record into a ring buffer. The Goose core reads the ring, updates the scene and returns a list of draw commands.</span><span class="tr">Goose'un heap'i ve fonksiyon işaretçisi yok, bu yüzden C kodu onu çağıramaz. Wayland kütüphaneleri callback ile çalışır. ddesktop bütün callback'leri ince bir C katmanında tutar; bu katman halkaya 32 baytlık kayıtlar yazar. Goose çekirdeği halkayı okur, sahneyi günceller ve bir çizim komutu listesi döndürür.</span></p>
+      <p><span class="en">Data for one frame lives in one Goose scope and is released with a single store when the frame returns. There is one thread, one <span class="mono">poll()</span> and no allocator.</span><span class="tr">Bir karenin verisi tek bir Goose kapsamında yaşar ve kare dönünce tek bir store ile serbest kalır. Tek thread, tek <span class="mono">poll()</span> var; allocator yok.</span></p>
+    </div>
+    <div class="dia">
+      <div class="col">
+        <h3><span class="en">C layer</span><span class="tr">C katmanı</span></h3>
+        <ul><li>libwayland-server</li><li><span class="en">wlroots: backends, allocator, protocols</span><span class="tr">wlroots: backend, allocator, protokoller</span></li><li><span class="en">renderer: six shaders</span><span class="tr">renderer: altı shader</span></li><li>libinput, xkbcommon, libseat</li><li>FreeType, libdbus</li></ul>
+        <p class="note"><span class="en">Holds every callback. Makes no decisions.</span><span class="tr">Bütün callback'leri tutar. Karar vermez.</span></p>
+      </div>
+      <div class="col mid">
+        <div class="flow"><b><span class="en">events</span><span class="tr">olaylar</span></b><svg viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="7" x2="96" y2="7"/><path d="M92 3l6 4-6 4" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke"/></svg>32 B</div>
+        <div class="flow back"><b><span class="en">draw list</span><span class="tr">çizim listesi</span></b><svg viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true"><line x1="4" y1="7" x2="100" y2="7"/><path d="M8 3l-6 4 6 4" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke"/></svg>64 B</div>
+      </div>
+      <div class="col core">
+        <h3><span class="en">Goose core</span><span class="tr">Goose çekirdeği</span></h3>
+        <ul><li><span class="en">scene: Win[..256], Anim[..32]</span><span class="tr">sahne: Win[..256], Anim[..32]</span></li><li><span class="en">focus, stacking, shortcuts</span><span class="tr">odak, yığın sırası, kısayollar</span></li><li><span class="en">bar, launcher, settings, lock</span><span class="tr">bar, launcher, ayarlar, kilit</span></li><li><span class="en">animation, damage, theme</span><span class="tr">animasyon, hasar, tema</span></li><li><span class="en">notifications, activity monitor</span><span class="tr">bildirimler, aktivite monitörü</span></li></ul>
+        <p class="note"><span class="en">Plain functions over flat arrays, testable without a GPU.</span><span class="tr">Düz diziler üzerinde fonksiyonlar; GPU olmadan test edilir.</span></p>
+      </div>
+    </div>
+    <div class="two">
+<pre class="code">typedef struct {
+  uint16_t kind;   <span class="c">/* MAP COMMIT KEY MOTION VBLANK ... */</span>
+  uint16_t sub;
+  uint32_t id;     <span class="c">/* surface, output or device */</span>
+  int32_t  a, b, c, d;
+  uint32_t time_ms, pad;
+} dd_ev;           <span class="c">/* 32 bytes; 1024 records = 32 KiB */</span></pre>
+<pre class="code">fn run() {
+  while true {
+    dd_wait(next_deadline_ms()); <span class="c">// -1 when nothing animates</span>
+    drain_and_handle();
+    draw_damaged_outputs();      <span class="c">// no damage, no frame</span>
+  }
+}</pre>
+    </div>
+    <p class="small" style="margin-top:var(--s4)"><span class="en">wlroots provides the backends, the allocator and protocol plumbing. The scene, the shell and rendering decisions belong to ddesktop. Goose code is a sketch based on the language README.</span><span class="tr">Backend'leri, allocator'ı ve protokol tesisatını wlroots sağlar. Sahne, shell ve render kararları ddesktop'a ait. Goose kodu dilin README'sine dayanan bir taslak.</span></p>
+  </div>
+</section>
+
+<section id="rules">
+  <div class="wrap">
+    <h2><span class="en">Rules</span><span class="tr">Kurallar</span></h2>
+    <p class="lead"><span class="en">Four rules decide most design questions before they reach a review.</span><span class="tr">Dört kural, tasarım sorularının çoğunu incelemeye gelmeden çözer.</span></p>
+    <table style="margin-top:var(--s5)">
+      <thead><tr><th style="width:30%"><span class="en">Rule</span><span class="tr">Kural</span></th><th><span class="en">In ddesktop</span><span class="tr">ddesktop'ta</span></th><th class="n"><span class="en">Cost</span><span class="tr">Maliyet</span></th></tr></thead>
+      <tbody>
+        <tr><td><b class="en">Calculate instead of storing</b><b class="tr">Saklamak yerine hesapla</b></td><td><span class="en">Shadows, corners, buttons, cursor and wallpaper are drawn by shaders.</span><span class="tr">Gölgeler, köşeler, butonlar, imleç ve duvar kâğıdı shader ile çizilir.</span></td><td class="n"><span class="en">0 textures</span><span class="tr">0 doku</span></td></tr>
+        <tr><td><b class="en">Reference instead of copying</b><b class="tr">Kopyalamak yerine referans ver</b></td><td><span class="en">Alt+Tab thumbnails reuse each window's existing texture.</span><span class="tr">Alt+Tab küçük resimleri her pencerenin mevcut dokusunu kullanır.</span></td><td class="n">+0 B</td></tr>
+        <tr><td><b class="en">Keep related parts together</b><b class="tr">Birbirine ait parçaları ayırma</b></td><td><span class="en">Bar, launcher and lock screen are scene items, not separate Wayland clients.</span><span class="tr">Bar, launcher ve kilit ekranı sahne öğesi; ayrı Wayland istemcileri değil.</span></td><td class="n"><span class="en">0 extra sockets</span><span class="tr">0 ek soket</span></td></tr>
+        <tr><td><b class="en">Sleep when nothing changes</b><b class="tr">Değişiklik yoksa uyu</b></td><td><span class="en">No damage means no frame. The clock wakes once a minute.</span><span class="tr">Hasar yoksa kare yok. Saat dakikada bir uyanır.</span></td><td class="n">1/60 Hz</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="motion">
+  <div class="wrap">
+    <h2><span class="en">Motion</span><span class="tr">Hareket</span></h2>
+    <p class="lead"><span class="en">Each animation is one 48-byte record: start time, duration, curve and two transforms.</span><span class="tr">Her animasyon 48 baytlık tek bir kayıt: başlangıç zamanı, süre, eğri ve iki dönüşüm.</span></p>
+    <div class="grid labx" style="margin-top:var(--s6)">
+      <div class="ctl">
+        <div class="seg2" id="presets" role="group" aria-label="Animation presets"></div>
+        <div class="slider" id="wbox"><label for="omega"><span class="en">Spring stiffness ω</span><span class="tr">Yay sertliği ω</span></label><output id="omegaOut" for="omega">26</output><input id="omega" type="range" min="10" max="44" step="1" value="26"></div>
+        <p class="formula" id="formula"></p>
+        <dl class="kv" style="max-width:300px">
+          <dt><span class="en">duration</span><span class="tr">süre</span></dt><dd id="rDur"></dd>
+          <dt><span class="en">state kept</span><span class="tr">tutulan durum</span></dt><dd>48 B</dd>
+          <dt><span class="en">frames stored</span><span class="tr">saklanan kare</span></dt><dd>0</dd>
+          <dt><span class="en">timers while still</span><span class="tr">dururken zamanlayıcı</span></dt><dd>0</dd>
+        </dl>
+        <button class="btn primary" id="play" type="button" style="margin-top:var(--s5)"><span class="en">Play at ¼ speed</span><span class="tr">¼ hızda oynat</span></button>
+      </div>
+      <div class="plot">
+        <div class="curve"><canvas id="curve" role="img" aria-label="Easing curve of the selected animation"></canvas></div>
+        <div class="track"><div class="chip" id="chip"></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="course">
+  <div class="wrap">
+    <h2><span class="en">Course to 0.1.0</span><span class="tr">0.1.0'a rota</span></h2>
+    <p class="lead"><span class="en">Five gates. A release that fails its gate does not ship.</span><span class="tr">Beş kapı. Kapısını geçemeyen sürüm yayınlanmaz.</span></p>
+    <ol class="course" id="wps"></ol>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap grid">
+    <div>
+      <p><span class="en">ddesktop, edition 0.0. Every ddesktop memory figure on this page is a target until Phase 0 measures it. The binary is named <span class="mono">ddesktop</span> because <span class="mono">dd(1)</span> has had that name since 1974.</span><span class="tr">ddesktop, baskı 0.0. Bu sayfadaki her ddesktop bellek rakamı, Faz 0 ölçene kadar bir hedeftir. Binary'nin adı <span class="mono">ddesktop</span>, çünkü <span class="mono">dd(1)</span> o adı 1974'ten beri kullanıyor.</span></p>
+    </div>
+    <div>
+      <div class="links">
+        <a href="https://github.com/ddawnlll/bar">bar</a>
+        <a href="https://aardappel.github.io/goose/">Goose</a>
+        <a href="https://github.com/labwc/labwc">labwc</a>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script>
+{
+const root=document.documentElement,$=s=>document.querySelector(s);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const L=()=>root.dataset.l==='tr';const t2=(en,tr)=>L()?tr:en;
+const isDark=()=>{const t=root.dataset.theme;if(t==='dark')return true;if(t==='light')return false;return matchMedia('(prefers-color-scheme: dark)').matches};
+
+/* colour: resolve tokens; convert OKLCH for WebGL */
+const probe=document.createElement('i');probe.style.display='none';
+const deskProbe=document.createElement('i');deskProbe.style.display='none';
+document.body.appendChild(probe);
+const cv=(v,el=probe)=>{el.style.color=`var(${v})`;return getComputedStyle(el).color};
+function oklch2rgb(L_,C,h){const a=C*Math.cos(h*Math.PI/180),b=C*Math.sin(h*Math.PI/180);
+  const l=(L_+.3963377774*a+.2158037573*b)**3,m=(L_-.1055613458*a-.0638541728*b)**3,s=(L_-.0894841775*a-1.291485548*b)**3;
+  const g=x=>{x=Math.max(0,Math.min(1,x));return x<=.0031308?12.92*x:1.055*x**(1/2.4)-.055};
+  return [g(4.0767416621*l-3.3077115913*m+.2309699292*s),g(-1.2684380046*l+2.6097574011*m-.3413193965*s),g(-.0041960863*l-.7034186147*m+1.707614701*s)]}
+function rgbOf(str){const n=(str.match(/-?[\d.]+%?/g)||[]).map(x=>x.endsWith('%')?parseFloat(x)/100:parseFloat(x));
+  if(str.startsWith('oklch'))return oklch2rgb(n[0],n[1],n[2]||0);
+  if(str.startsWith('color('))return n.slice(0,3);
+  return n.slice(0,3).map(x=>x/255)}
+
+/* language */
+function setLang(l){root.dataset.l=l;root.lang=l;store.set('dd-lang',l);renderLaunch();renderPresets();renderCourse();renderLegend();drawCells(cellP||0);updateFT();syncSettings();hex()}
+{const s=store.get('dd-lang');root.dataset.l=s||((navigator.language||'').toLowerCase().startsWith('tr')?'tr':'en');root.lang=root.dataset.l}
+$('#lang').addEventListener('click',()=>setLang(L()?'en':'tr'));
+
+/* ================= the mock-up ================= */
+const screen=$('#screen'),desk=$('#desk'),layer=$('#layer');desk.appendChild(deskProbe);
+let scale=1;
+const fit=()=>{scale=screen.clientWidth/1280;desk.style.transform=`scale(${scale})`};
+let frames=0,raf=0,stamps=[],anims=0,tide=false,idleT=0,dragging=null;
+const invalidate=()=>{if(!raf)raf=requestAnimationFrame(frame)};
+function frame(t){raf=0;frames++;stamps.push(t);while(stamps.length&&t-stamps[0]>1000)stamps.shift();
+  if(tide)drawSea(t);if(tide||anims>0||dragging)invalidate();stats();clearTimeout(idleT);idleT=setTimeout(()=>{stamps=[];stats()},1100)}
+function stats(){const n=wins.filter(w=>w.alive).length;$('#sWin').textContent=`${n} · ${n*128} B`;$('#sAnim').textContent=`${anims} · ${anims*48} B`;$('#sFr').textContent=frames;$('#sHz').textContent=stamps.length}
+
+/* scale labels on the neatline */
+{let h='';for(let x=0;x<=1280;x+=160)h+=`<span class="lab x" style="left:calc(34px + (100% - 34px) * ${x/1280})">${x}</span>`;
+ for(let y=0;y<=800;y+=160)h+=`<span class="lab y" style="top:calc(22px + (100% - 22px) * ${y/800})">${y}</span>`;$('#labs').innerHTML=h}
+function pins(){const W=wins.find(v=>v.id===focusId&&v.alive&&v.ws===curWs);const px=$('#pinx'),py=$('#piny');
+  if(!W){px.style.display=py.style.display='none';return}px.style.display=py.style.display='';
+  const ox=screen.offsetLeft,oy=screen.offsetTop;px.style.left=`${ox+Math.max(0,Math.min(1280,W.x))*scale}px`;py.style.top=`${oy+Math.max(0,Math.min(800,W.y))*scale}px`}
+
+/* wallpaper "Sounding": flat depth zones, hairline isobaths, land */
+const sea=$('#sea'),snd=$('#snd');let gl=null,U={};
+const FS=`#version 300 es
+precision highp float;uniform vec2 R;uniform float T,S;uniform vec3 cBg,cW1,cW2,cIso,cLand,cCoast;out vec4 o;
+float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),u.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),u.x),u.y);}
+float fb(vec2 p){float s=0.,a=.5;for(int k=0;k<5;k++){s+=a*vn(p);p=p*2.02+vec2(1.7,9.2);a*=.5;}return s;}
+float depth(vec2 uv){vec2 q=uv*1.15+vec2(2.3,.4)+vec2(T*.004,T*.0015);return fb(q+.55*vec2(fb(q*.5+3.1),fb(q*.5+7.3)));}
+float iso(float d,float t,float w){return 1.-smoothstep(.55*S,1.25*S,abs(d-t)/w);}
+void main(){vec2 uv=vec2(gl_FragCoord.x,R.y-gl_FragCoord.y)/R.y*1.6;float d=depth(uv);float w=max(fwidth(d),1e-5);
+vec3 c=cBg;c=mix(c,cW2,step(.53,d));c=mix(c,cW1,step(.6,d));c=mix(c,cLand,step(.665,d));
+float l=max(max(iso(d,.47,w),iso(d,.53,w)),max(iso(d,.565,w),iso(d,.6,w)));l=max(l,iso(d,.635,w));
+c=mix(c,cIso,l*step(d,.66));c=mix(c,cCoast,iso(d,.665,w*.8));o=vec4(c,1);}`;
+function initGL(){try{gl=sea.getContext('webgl2',{antialias:false})}catch(e){gl=null}if(!gl)return;
+  const sh=(t,s)=>{const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);return x};const p=gl.createProgram();
+  gl.attachShader(p,sh(gl.VERTEX_SHADER,'#version 300 es\nin vec2 p;void main(){gl_Position=vec4(p,0,1);}'));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS)){gl=null;return}gl.useProgram(p);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);const loc=gl.getAttribLocation(p,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+  for(const k of['R','T','S','cBg','cW1','cW2','cIso','cLand','cCoast'])U[k]=gl.getUniformLocation(p,k)}
+/* JS twin of the depth function, for placing soundings */
+const hh=(x,y)=>{x=(x*123.34)%1;y=(y*456.21)%1;if(x<0)x+=1;if(y<0)y+=1;const d=x*(x+45.32)+y*(y+45.32);x+=d;y+=d;return (x*y)%1};
+const vn=(x,y)=>{const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy,ux=fx*fx*(3-2*fx),uy=fy*fy*(3-2*fy);
+  const a=hh(ix,iy),b=hh(ix+1,iy),c=hh(ix,iy+1),d=hh(ix+1,iy+1);return a+(b-a)*ux+(c-a)*uy+(a-b-c+d)*ux*uy};
+const fb=(x,y)=>{let s=0,a=.5;for(let k=0;k<5;k++){s+=a*vn(x,y);x=x*2.02+1.7;y=y*2.02+9.2;a*=.5}return s};
+const depthAt=(u,v)=>{const qx=u*1.15+2.3,qy=v*1.15+.4;return fb(qx+.55*fb(qx*.5+3.1,qy*.5+3.1),qy+.55*fb(qx*.5+7.3,qy*.5+7.3))};
+function drawSoundings(W,H,dpr){const g=snd.getContext('2d');snd.width=W;snd.height=H;g.clearRect(0,0,W,H);
+  g.fillStyle=cv('--k-water',deskProbe);g.font=`italic ${Math.round(11*scale*dpr*1.4)}px Newsreader,Georgia,serif`;g.textAlign='center';
+  for(let gy=0;gy<9;gy++)for(let gx=0;gx<15;gx++){const jx=hh(gx+.3,gy+.7),jy=hh(gx+5.1,gy+2.2);const x=(gx+.2+jx*.6)/15,y=(gy+.4+jy*.5)/9.2;
+    const d=depthAt(x*1.6*1280/800,y*1.6);if(d>.655||y<.07)continue;const m=Math.round((.665-d)*160);if(hh(gx+11,gy+3)>.62)continue;
+    g.fillText(String(m),x*W,y*H)}}
+function drawSea(t){const dpr=Math.min(devicePixelRatio||1,1.5),W=Math.round(1280*scale*dpr),H=Math.round(800*scale*dpr);if(!W||!H)return;
+  if(sea.width!==W||sea.height!==H){sea.width=W;sea.height=H}
+  const col=v=>rgbOf(cv(v,deskProbe));
+  if(!gl){const c=sea.getContext('2d');if(c){c.fillStyle=cv('--k-w2',deskProbe);c.fillRect(0,0,W,H)}}
+  else{gl.viewport(0,0,W,H);gl.uniform2f(U.R,W,H);gl.uniform1f(U.T,tide?t/1000:0);gl.uniform1f(U.S,1);
+    gl.uniform3fv(U.cBg,col('--k-bg'));gl.uniform3fv(U.cW1,col('--k-w1'));gl.uniform3fv(U.cW2,col('--k-w2'));gl.uniform3fv(U.cIso,col('--k-iso'));gl.uniform3fv(U.cLand,col('--k-land'));
+    const fg=col('--k-fg'),land=col('--k-land');gl.uniform3fv(U.cCoast,fg.map((v,i)=>v*.75+land[i]*.25));gl.drawArrays(gl.TRIANGLES,0,3)}
+  if(!tide)drawSoundings(W,H,dpr);else snd.getContext('2d').clearRect(0,0,snd.width,snd.height)}
+initGL();
+new ResizeObserver(()=>{fit();drawSea(performance.now());pins()}).observe(screen);
+
+/* clock, wakes on the minute */
+(function tick(){const d=new Date();$('#clk').textContent=`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;setTimeout(tick,60000-d.getSeconds()*1000-d.getMilliseconds()+20)})();
+
+/* windows */
+const wins=[];let order=[],focusId=-1,curWs=0,nextId=1;const logLines=[];
+function log(k,rest){logLines.push(`<span class="k">${k.padEnd(10)}</span>${rest}`);if(logLines.length>17)logLines.shift();
+  const el=layer.querySelector('.log');if(el)el.innerHTML=`<span class="p">$ ddesktop --trace</span>\n`+logLines.join('\n')}
+const svg={min:'<svg viewBox="0 0 12 12"><path d="M2.5 6.5h7"/></svg>',max:'<svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1"/></svg>',x:'<svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg>'};
+const BUDGET=[{en:'GPU driver + renderer',tr:'GPU sürücüsü + renderer',mib:4,g:'drv'},{en:'wlroots, libinput, xkb',tr:'wlroots, libinput, xkb',mib:2,g:'lib'},{en:'Text: FreeType, atlas',tr:'Metin: FreeType, atlas',mib:1,g:'lib'},{en:'Headroom',tr:'Pay',mib:1,g:'pad'},{en:'Goose core',tr:'Goose çekirdeği',mib:.5,g:'own'},{en:'Wayland server',tr:'Wayland sunucusu',mib:.5,g:'lib'},{en:'D-Bus, system',tr:'D-Bus, sistem',mib:.5,g:'lib'},{en:'libc, binary',tr:'libc, binary',mib:.5,g:'lib'}];
+const TITLES={term:['foot: ~/ddesktop','foot: ~/ddesktop'],set:['Settings: Appearance','Ayarlar: Görünüm'],act:['Activity: budget','Aktivite: bütçe']};
+const bodies={term:()=>'<pre class="log"></pre>',
+ set:()=>`<div class="set">
+  <div class="row"><span><span class="en">Theme</span><span class="tr">Tema</span></span><div class="seg" data-k="mode"><button type="button" data-v="day"><span class="en">Day</span><span class="tr">Gündüz</span></button><button type="button" data-v="night"><span class="en">Night</span><span class="tr">Gece</span></button></div></div>
+  <div class="row"><span>Blur</span><div class="seg" data-k="blur"><button type="button" data-v="off"><span class="en">Off</span><span class="tr">Kapalı</span></button><button type="button" data-v="wallpaper"><span class="en">Wallpaper</span><span class="tr">Duvar kâğıdı</span></button><button type="button" data-v="live"><span class="en">Live</span><span class="tr">Canlı</span></button></div></div>
+  <div class="cost" data-cost="blur"></div>
+  <div class="row"><span><span class="en">Tide</span><span class="tr">Gelgit</span></span><div class="seg" data-k="tide"><button type="button" data-v="off"><span class="en">Still</span><span class="tr">Durgun</span></button><button type="button" data-v="on"><span class="en">Moving</span><span class="tr">Akıyor</span></button></div></div>
+  <div class="cost" data-cost="tide"></div></div>`,
+ act:()=>`<div class="act">${BUDGET.map(b=>`<div class="r${b.g==='drv'?' warn':''}"><span><span class="en">${b.en}</span><span class="tr">${b.tr}</span></span><div class="t"><i style="width:${b.mib/4*100}%"></i></div><span class="v">${b.mib.toFixed(1)}</span></div>`).join('')}<small><span class="en">PSS targets in MiB, not measurements.</span><span class="tr">MiB cinsinden PSS hedefleri, ölçüm değil.</span></small></div>`};
+const topOn=ws=>[...order].reverse().map(i=>wins.find(v=>v.id===i)).find(v=>v&&v.alive&&v.ws===ws);
+function open(kind,x,y,w,h,ws){
+  const ex=wins.find(v=>v.alive&&v.kind===kind);if(ex){if(ex.ws===-1){ex.ws=curWs;place(ex);renderWs()}else if(ex.ws!==curWs)switchWs(ex.ws);focus(ex.id);invalidate();return}
+  const id=nextId++,el=document.createElement('div');el.className='win open';el.dataset.id=id;
+  el.innerHTML=`<div class="tb"><span class="tt"><span class="en">${TITLES[kind][0]}</span><span class="tr">${TITLES[kind][1]}</span></span><button class="wbtn" type="button" data-a="min" aria-label="Minimize">${svg.min}</button><button class="wbtn" type="button" data-a="max" aria-label="Maximize">${svg.max}</button><button class="wbtn x" type="button" data-a="close" aria-label="Close">${svg.x}</button></div><div class="wb">${bodies[kind]()}</div><div class="rz"></div>`;
+  const W={id,kind,x,y,w,h,ws:ws??curWs,el,alive:true,flags:1,tex:0x100+id,anim:0,max:null};wins.push(W);order.push(id);layer.appendChild(el);place(W);
+  anims++;el.addEventListener('animationend',()=>{el.classList.remove('open');anims--;W.anim=0xffff;invalidate();hex()},{once:true});
+  wire(W);focus(id);log('MAP',`id=${id} ${x},${y} ${w}×${h}`);if(kind==='set')syncSettings();invalidate()}
+function place(W){const s=W.el.style;s.left=W.x+'px';s.top=W.y+'px';s.width=W.w+'px';s.height=W.h+'px';s.zIndex=10+order.indexOf(W.id);s.display=W.ws===curWs?'':'none'}
+function focus(id){focusId=id;order=order.filter(o=>o!==id);order.push(id);
+  for(const W of wins){if(!W.alive)continue;W.flags=(W.flags&~2)|(W.id===id?2:0);W.el.classList.toggle('focus',W.id===id);W.el.style.zIndex=10+order.indexOf(W.id)}
+  updateFT();hex();renderWs();pins()}
+function refocus(){const t=topOn(curWs);focusId=-1;if(t)focus(t.id);else{updateFT();hex();renderWs();pins()}}
+function updateFT(){const W=wins.find(v=>v.id===focusId&&v.alive&&v.ws===curWs);$('#ft').textContent=W?TITLES[W.kind][L()?1:0]:''}
+function close(W){W.el.classList.add('close');anims++;log('UNMAP',`id=${W.id}`);invalidate();
+  W.el.addEventListener('animationend',()=>{W.el.remove();W.alive=false;anims--;order=order.filter(o=>o!==W.id);refocus();invalidate()},{once:true})}
+function wire(W){const el=W.el,tb=el.querySelector('.tb');
+  el.addEventListener('pointerdown',()=>{if(W.id!==focusId){focus(W.id);log('BUTTON',`272 down id=${W.id}`);log('FOCUS',`id=${W.id}`);invalidate()}});
+  tb.addEventListener('pointerdown',e=>{if(!e.target.closest('.wbtn'))drag(e,W,'move')});
+  tb.addEventListener('dblclick',e=>{if(!e.target.closest('.wbtn'))maxi(W)});
+  el.querySelector('.rz').addEventListener('pointerdown',e=>drag(e,W,'size'));
+  el.querySelectorAll('.wbtn').forEach(b=>b.addEventListener('click',()=>{const a=b.dataset.a;if(a==='close')close(W);else if(a==='max')maxi(W);else{W.ws=-1;place(W);log('MINIMIZE',`id=${W.id}`);refocus();invalidate()}}));
+  if(W.kind==='set')el.querySelectorAll('.seg').forEach(s=>s.addEventListener('click',e=>{const b=e.target.closest('button');if(b)setOpt(s.dataset.k,b.dataset.v)}))}
+/* maximize with FLIP: geometry jumps, transform animates */
+function maxi(W){const a={x:W.x,y:W.y,w:W.w,h:W.h};if(W.max){Object.assign(W,W.max);W.max=null;W.flags&=~8}else{W.max={...a};Object.assign(W,{x:0,y:30,w:1280,h:770});W.flags|=8}
+  place(W);log('CONFIGURE',`id=${W.id} ${W.w}×${W.h}`);hex();pins();
+  if(!reduce){anims++;const k=W.el.animate([{transformOrigin:'0 0',transform:`translate(${a.x-W.x}px,${a.y-W.y}px) scale(${a.w/W.w},${a.h/W.h})`},{transformOrigin:'0 0',transform:'none'}],{duration:180,easing:'cubic-bezier(.22,.8,.3,1)'});k.onfinish=()=>{anims--;invalidate()}}
+  invalidate()}
+function drag(e,W,mode){e.preventDefault();const sx=e.clientX,sy=e.clientY,o={x:W.x,y:W.y,w:W.w,h:W.h};dragging=W;W.max=null;const tg=e.currentTarget;try{tg.setPointerCapture(e.pointerId)}catch(_){}
+  let last=0;const mv=ev=>{const dx=(ev.clientX-sx)/scale,dy=(ev.clientY-sy)/scale;
+    if(mode==='move'){W.x=Math.round(Math.max(-W.w+80,Math.min(1200,o.x+dx)));W.y=Math.round(Math.max(30,Math.min(760,o.y+dy)))}else{W.w=Math.round(Math.max(260,o.w+dx));W.h=Math.round(Math.max(160,o.h+dy))}
+    place(W);hex();pins();invalidate();const n=performance.now();if(n-last>140){last=n;log('MOTION',`x=${W.x} y=${W.y}`)}};
+  const up=()=>{tg.removeEventListener('pointermove',mv);tg.removeEventListener('pointerup',up);tg.removeEventListener('pointercancel',up);dragging=null;
+    log('CONFIGURE',`id=${W.id} ${W.x},${W.y} ${W.w}×${W.h}`);log('FRAME',`out=0 cmds=${18+wins.filter(v=>v.alive).length*7} damage=1`);invalidate()};
+  tg.addEventListener('pointermove',mv);tg.addEventListener('pointerup',up);tg.addEventListener('pointercancel',up);invalidate()}
+/* keyboard alternative to dragging: arrows move the focused window when the mock-up has focus */
+screen.tabIndex=0;screen.addEventListener('keydown',e=>{const W=wins.find(v=>v.id===focusId&&v.alive);if(!W||!L_.hidden)return;const st=e.shiftKey?40:10;
+  const k={ArrowLeft:[-st,0],ArrowRight:[st,0],ArrowUp:[0,-st],ArrowDown:[0,st]}[e.key];if(!k)return;e.preventDefault();W.x=Math.max(-W.w+80,Math.min(1200,W.x+k[0]));W.y=Math.max(30,Math.min(760,W.y+k[1]));place(W);hex();pins();log('CONFIGURE',`id=${W.id} ${W.x},${W.y}`);invalidate()});
+
+/* settings */
+const opt={mode:'day',blur:'wallpaper',tide:'off'};let userMode=false;
+function setOpt(k,v){opt[k]=v;if(k==='mode'){userMode=true;desk.dataset.mode=v;drawSea(performance.now())}if(k==='blur')desk.dataset.blur=v;if(k==='tide'){tide=v==='on';drawSea(performance.now())}log('SETTING',`${k}=${v}`);syncSettings();invalidate()}
+function syncSettings(){const el=wins.find(v=>v.alive&&v.kind==='set')?.el;if(!el)return;
+  el.querySelectorAll('.seg').forEach(s=>s.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(opt[s.dataset.k]===b.dataset.v))));
+  const bc={off:['0 B, no blur','0 B, blur yok'],wallpaper:['1.76 MiB GPU, computed once per wallpaper','1.76 MiB GPU, duvar kâğıdı başına bir kez'],live:['1.76 MiB GPU, recomputed under damage','1.76 MiB GPU, hasar altında yeniden']};
+  const tc={off:['0 wakeups while idle','boştayken 0 uyanma'],on:['one frame per vblank, continuously','her vblank\'te bir kare, sürekli']};
+  el.querySelector('[data-cost=blur]').textContent=bc[opt.blur][L()?1:0];el.querySelector('[data-cost=tide]').textContent=tc[opt.tide][L()?1:0]}
+
+/* workspaces: slide with a critically damped spring, transform only */
+function renderWs(){$('#wsb').innerHTML=[0,1,2,3].map(i=>{const has=wins.some(v=>v.alive&&v.ws===i);return `<button type="button" class="${i===curWs?'on':''}${has?'':' empty'}" data-ws="${i}" aria-label="Workspace ${i+1}${i===curWs?', current':''}${has?'':', empty'}"><i></i></button>`}).join('')}
+$('#wsb').addEventListener('click',e=>{const b=e.target.closest('button');if(b)switchWs(+b.dataset.ws)});
+const SPRING=CSS.supports('animation-timing-function','linear(0, 1)')?`linear(${Array.from({length:25},(_,i)=>{const T=i/24*.22;return i===24?'1':(1-(1+26*T)*Math.exp(-26*T)).toFixed(4)}).join(',')})`:'cubic-bezier(.22,.8,.3,1)';
+function switchWs(n){if(n===curWs)return;const dir=n>curWs?1:-1,out=wins.filter(v=>v.alive&&v.ws===curWs),inn=wins.filter(v=>v.alive&&v.ws===n);log('WORKSPACE',`${curWs+1} > ${n+1}`);curWs=n;
+  if(!reduce){anims++;out.forEach(W=>{W.el.animate([{transform:'none'},{transform:`translateX(${-dir*1280}px)`}],{duration:220,easing:SPRING}).onfinish=()=>place(W)});
+    inn.forEach(W=>{place(W);W.el.animate([{transform:`translateX(${dir*1280}px)`},{transform:'none'}],{duration:220,easing:SPRING})});setTimeout(()=>{anims--;invalidate()},230)}
+  else{out.forEach(place);inn.forEach(W=>{place(W);W.el.animate([{opacity:0},{opacity:1}],{duration:120})})}
+  refocus();invalidate()}
+
+/* launcher */
+const APPS=[{k:'term',en:'Terminal',tr:'Terminal',cat:['foot','foot'],i:'>_'},{k:'set',en:'Settings',tr:'Ayarlar',cat:['built in','yerleşik'],i:'Aa'},{k:'act',en:'Activity Monitor',tr:'Aktivite Monitörü',cat:['built in','yerleşik'],i:'||'},{k:'files',en:'Files',tr:'Dosyalar',cat:['external','harici'],i:'F'},{k:'quill',en:'Quill',tr:'Quill',cat:['browser','tarayıcı'],i:'Q'}];
+let sel=0,shown=APPS;const L_=$('#launch'),Q=$('#q');
+function renderLaunch(){const q=Q.value.trim().toLowerCase();shown=APPS.filter(a=>(a.en+' '+a.tr+' '+a.cat.join(' ')).toLowerCase().includes(q));if(sel>=shown.length)sel=0;
+  $('#res').innerHTML=shown.length?shown.map((a,i)=>`<li role="option" id="opt-${a.k}" aria-selected="${i===sel}" data-k="${a.k}"><span class="ico">${a.i}</span><b>${L()?a.tr:a.en}</b><em>${a.cat[L()?1:0]}</em></li>`).join(''):`<li class="empty" role="option" aria-disabled="true">${t2('No matching application','Eşleşen uygulama yok')}</li>`}
+function openLaunch(){L_.hidden=false;L_.classList.remove('in');void L_.offsetWidth;L_.classList.add('in');Q.value='';sel=0;renderLaunch();try{Q.focus({preventScroll:true})}catch(_){}log('KEY','Super');invalidate()}
+function closeLaunch(){L_.hidden=true;invalidate()}
+function launch(k){closeLaunch();
+  if(k==='files')return toast(t2('Files','Dosyalar'),t2('ddesktop does not ship a file manager. Any Wayland file manager works.','ddesktop bir dosya yöneticisiyle gelmez. Herhangi bir Wayland dosya yöneticisi çalışır.'));
+  if(k==='quill')return toast('Quill',t2('A separate project. Not released yet.','Ayrı bir proje. Henüz yayınlanmadı.'));
+  const pos={term:[90,90,560,380],set:[700,110,470,330],act:[330,380,520,300]}[k];open(k,...pos)}
+$('#ddm').addEventListener('click',()=>L_.hidden?openLaunch():closeLaunch());
+Q.addEventListener('input',()=>{sel=0;renderLaunch()});
+Q.addEventListener('keydown',e=>{if(e.key==='ArrowDown'){sel=Math.min(shown.length-1,sel+1);renderLaunch();e.preventDefault()}else if(e.key==='ArrowUp'){sel=Math.max(0,sel-1);renderLaunch();e.preventDefault()}else if(e.key==='Enter'&&shown[sel])launch(shown[sel].k);else if(e.key==='Escape')closeLaunch()});
+$('#res').addEventListener('click',e=>{const li=e.target.closest('li[data-k]');if(li)launch(li.dataset.k)});
+let heroVisible=true;new IntersectionObserver(es=>{heroVisible=es[0].isIntersecting}).observe(screen);
+document.addEventListener('keydown',e=>{if(e.key==='/'&&heroVisible&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();openLaunch()}else if(e.key==='Escape'&&!L_.hidden)closeLaunch()});
+
+let toastT=0;function toast(b,s){const el=$('#toast');el.innerHTML='<b></b><span></span>';el.firstChild.textContent=b;el.lastChild.textContent=s;el.classList.add('on');invalidate();clearTimeout(toastT);toastT=setTimeout(()=>{el.classList.remove('on');invalidate()},6000)}
+
+/* hex dump */
+let prevBytes=null;
+function hex(){const W=wins.find(v=>v.id===focusId&&v.alive);const pre=$('#hex');const buf=new ArrayBuffer(128),dv=new DataView(buf),u8=new Uint8Array(buf);
+  if(W){dv.setUint32(0,W.id,true);dv.setInt32(4,W.x,true);dv.setInt32(8,W.y,true);dv.setInt32(12,W.w,true);dv.setInt32(16,W.h,true);dv.setUint8(20,Math.max(0,W.ws));dv.setUint16(22,W.flags,true);dv.setUint32(24,W.tex,true);dv.setUint16(28,W.anim,true);
+    const tb=new TextEncoder().encode(TITLES[W.kind][0]).slice(0,96);dv.setUint8(30,tb.length);u8.set(tb,31)}
+  if(!W){pre.textContent=t2('No focused window.','Odakta pencere yok.');prevBytes=null;return}
+  let out='';for(let r=0;r<8;r++){let line=`<b>${(r*16).toString(16).padStart(2,'0')}</b>  `;
+    for(let c=0;c<16;c++){const i=r*16+c,v=u8[i],s=v.toString(16).padStart(2,'0');line+=(prevBytes&&prevBytes[i]!==v?`<span class="c">${s}</span>`:s)+(c===7?'  ':' ')}
+    let asc='';for(let c=0;c<16;c++){const i=r*16+c,v=u8[i];asc+=(i>=31&&v>31&&v<127)?String.fromCharCode(v).replace('&','&amp;').replace('<','&lt;'):'.'}
+    out+=line+' '+asc+(r<7?'\n':'')}
+  pre.innerHTML=out;prevBytes=u8}
+
+/* boot */
+fit();renderWs();open('term',90,90,560,380,0);open('set',700,120,470,330,0);
+log('OUTPUT','id=0 2560×1440@165 scale=2');log('FRAME','out=0 cmds=32 damage=1');
+setTimeout(()=>{if(heroVisible&&!document.hidden)toast(t2('Xwayland stopped','Xwayland durdu'),t2('No X11 clients for 30 s. It restarts when one connects.','30 saniyedir X11 istemcisi yok. Biri bağlanınca yeniden başlar.'))},7000);
+
+/* ================= soundings: cells ================= */
+const cells=$('#cells');const LAB_N=Math.round(103e6/65536);
+const GROUPS=[{g:'drv',en:'GPU driver + renderer (largest unknown)',tr:'GPU sürücüsü + renderer (en büyük belirsizlik)',c:'--accent'},{g:'lib',en:'Libraries ddesktop calls',tr:'ddesktop\'un çağırdığı kütüphaneler',c:'--water'},{g:'own',en:'ddesktop\'s own Goose core',tr:'ddesktop\'un kendi Goose çekirdeği',c:'--fg'},{g:'pad',en:'Headroom',tr:'Pay',c:'--iso'}];
+const mib=g=>BUDGET.filter(b=>b.g===g).reduce((s,b)=>s+b.mib,0);
+function renderLegend(){$('#legend').innerHTML=GROUPS.map(G=>`<li><i style="background:${cv(G.c)}"></i>${L()?G.tr:G.en}<span>${mib(G.g).toFixed(1)} MiB</span></li>`).join('')+
+  `<li><i style="box-shadow:inset 0 0 0 1px ${cv('--muted')}"></i>${t2('Unfilled, up to the 16 MiB RSS ceiling','Boş, 16 MiB RSS tavanına kadar')}<span>6.0 MiB</span></li>`+
+  `<li><i style="background:linear-gradient(90deg,${cv('--w1')},${cv('--water')})"></i>${t2('labwc RSS, shaded by depth','labwc RSS, derinliğe göre tonlu')}<span>~98 MiB</span></li>`+
+  `<li><i style="border:1.25px solid ${cv('--fg')};border-left:0"></i>${t2('One full-screen 1440p wl_shm buffer','Tek tam ekran 1440p wl_shm buffer\'ı')}<span>14.1 MiB</span></li>`}
+let cellP=0;
+function drawCells(p){cellP=p;const W=cells.clientWidth||cells.parentElement.clientWidth;if(!W)return;
+  const narrow=W<520,cols=narrow?16:32,gap=narrow?1.5:2,rul=narrow?30:40,mid=narrow?14:28,brk=14;
+  const c=Math.max(3,Math.floor((W-rul-mid-brk-2*cols*gap)/(2*cols))),st=c+gap,rowsL=Math.ceil(LAB_N/cols),top=50,H=top+rowsL*st+8,dpr=devicePixelRatio||1;
+  cells.width=W*dpr;cells.height=H*dpr;cells.style.height=H+'px';const g=cells.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+  const x0=rul,x1=rul+cols*st+mid,fg=cv('--fg'),mu=cv('--muted'),wa=cv('--water');
+  g.font='500 14px "IBM Plex Sans",sans-serif';g.fillStyle=fg;g.fillText('ddesktop',x0,18);g.fillText('labwc',x1,18);
+  g.font='italic 13px Newsreader,Georgia,serif';g.fillStyle=mu;g.fillText(t2('16 MiB ceiling','16 MiB tavan'),x0,36);g.fillText(t2('103 MB RSS, measured','103 MB RSS, ölçülen'),x1,36);
+  g.textAlign='right';g.font='italic 12px Newsreader,Georgia,serif';g.fillStyle=wa;g.strokeStyle=mu;g.lineWidth=1;
+  for(let m=0;m*256<=LAB_N;m++){const y=Math.round(top+(m*256/cols)*st)+.5;g.beginPath();g.moveTo(rul-6,y);g.lineTo(rul-2,y);g.stroke();g.fillText(m?String(m*16):'MiB',rul-9,y+4)}
+  g.textAlign='left';
+  const nDD=Math.round(Math.min(1,p*5)*256);let i=0;
+  for(const b of BUDGET){g.fillStyle=cv(GROUPS.find(G=>G.g===b.g).c);for(let k=0;k<b.mib*16;k++,i++){if(i>=nDD)break;g.fillRect(x0+(i%cols)*st,top+Math.floor(i/cols)*st,c,c)}}
+  g.strokeStyle=mu;for(;i<Math.min(256,nDD);i++)g.strokeRect(x0+(i%cols)*st+.5,top+Math.floor(i/cols)*st+.5,c-1,c-1);
+  const a=rgbOf(cv('--w1')),b=rgbOf(cv('--water')),nL=Math.round(p*LAB_N);
+  for(let j=0;j<nL;j++){const r=Math.floor(j/cols),f=Math.min(1,r/rowsL);g.fillStyle=`rgb(${a.map((v,k)=>Math.round((v+(b[k]-v)*f)*255)).join(',')})`;g.fillRect(x1+(j%cols)*st,top+r*st,c,c)}
+  if(p>=1){const yb=top+(225/cols)*st,bx=x1+cols*st+4;g.strokeStyle=fg;g.lineWidth=1.25;g.beginPath();g.moveTo(bx,top);g.lineTo(bx+5,top);g.lineTo(bx+5,yb);g.lineTo(bx,yb);g.stroke()}}
+new ResizeObserver(()=>drawCells(cellP)).observe(cells.parentElement);
+let cellsDone=false;new IntersectionObserver((es,ob)=>{if(!es[0].isIntersecting||cellsDone)return;cellsDone=true;ob.disconnect();
+  if(reduce){drawCells(1);return}const t0=performance.now(),step=t=>{const q=Math.min(1,(t-t0)/900);drawCells(1-(1-q)**3);if(q<1)requestAnimationFrame(step)};requestAnimationFrame(step)},{threshold:.2}).observe(cells.parentElement);
+
+/* ================= motion lab ================= */
+const PRE=[{k:'open',en:'Open',tr:'Açılış',dur:160,f:t=>1-(1-t)**3,fx:'1 − (1 − t)³'},{k:'close',en:'Close',tr:'Kapanış',dur:120,f:t=>t*t,fx:'t²'},{k:'ws',en:'Workspace',tr:'Çalışma alanı',dur:220,spring:true},{k:'snap',en:'Snap',tr:'Yapışma',dur:180,spring:true}];
+let cur=PRE[0];const om=$('#omega');
+const ease=t=>{if(!cur.spring)return cur.f(t);const T=t*cur.dur/1000,w=+om.value;return t>=1?1:1-(1+w*T)*Math.exp(-w*T)};
+function renderPresets(){$('#presets').innerHTML=PRE.map(p=>`<button type="button" aria-pressed="${p===cur}" data-k="${p.k}">${L()?p.tr:p.en}</button>`).join('');
+  $('#formula').textContent=cur.spring?'x(t) = 1 − (1 + ωt) e^(−ωt)':`x(t) = ${cur.fx}`;$('#rDur').textContent=`${cur.dur} ms`;$('#wbox').style.display=cur.spring?'':'none';apply(1);drawCurve(-1)}
+$('#presets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cur=PRE.find(p=>p.k===b.dataset.k);renderPresets();play()});
+om.addEventListener('input',()=>{$('#omegaOut').textContent=om.value;drawCurve(-1)});
+const cc=$('#curve');
+function drawCurve(ph){const W=cc.clientWidth,H=cc.clientHeight;if(!W)return;const d=devicePixelRatio||1;cc.width=W*d;cc.height=H*d;const g=cc.getContext('2d');g.setTransform(d,0,0,d,0,0);
+  const pad=12,X=t=>pad+t*(W-2*pad),Y=v=>H-pad-v*(H-2*pad)*.86;
+  g.strokeStyle=cv('--border');g.lineWidth=1;g.setLineDash([3,4]);g.beginPath();g.moveTo(X(0),Y(1)+.5);g.lineTo(X(1),Y(1)+.5);g.stroke();g.setLineDash([]);
+  g.font='italic 13px Newsreader,Georgia,serif';g.fillStyle=cv('--muted');g.fillText('1',2,Y(1)+4);g.textAlign='right';g.fillText(`${cur.dur} ms`,X(1),H-pad-6);g.textAlign='left';
+  g.strokeStyle=cv('--fg');g.lineWidth=1.75;g.beginPath();for(let i=0;i<=120;i++){const t=i/120;i?g.lineTo(X(t),Y(ease(t))):g.moveTo(X(t),Y(ease(t)))}g.stroke();
+  if(ph>=0){g.fillStyle=cv('--fg');g.beginPath();g.arc(X(ph),Y(ease(ph)),4.5,0,7);g.fill()}}
+new ResizeObserver(()=>drawCurve(-1)).observe(cc);
+const chip=$('#chip');
+function apply(v){const k=cur.k;chip.style.opacity=k==='open'?v:k==='close'?1-v:1;
+  chip.style.transform=k==='open'?`translateY(${(1-v)*6}px) scale(${.97+.03*v})`:k==='close'?`scale(${1-.02*v})`:k==='ws'?`translateX(${(1-v)*-180}px)`:`translate(${(v-1)*120}px,${(1-v)*-18}px)`}
+let playing=0;
+function play(){if(reduce){apply(1);drawCurve(1);return}cancelAnimationFrame(playing);const t0=performance.now();
+  const st=t=>{const p=Math.min(1,(t-t0)/(cur.dur*4));apply(ease(p));drawCurve(p);if(p<1)playing=requestAnimationFrame(st);else if(cur.k==='close')setTimeout(()=>apply(0),500)};playing=requestAnimationFrame(st)}
+$('#play').addEventListener('click',play);
+
+/* ================= course ================= */
+const WPS=[['Phase 0','Faz 0','Measure.','Ölç.','labwc in three metrics; five experiments across pixman, GLES and Vulkan.','labwc üç metrikle; pixman, GLES ve Vulkan ile beş deney.','renderer chosen','renderer seçildi'],
+ ['0.0.1','0.0.1','One terminal.','Bir terminal.','One output, xdg-shell, keyboard and pointer, the event ring.','Tek çıktı, xdg-shell, klavye ve fare, olay halkası.','PSS ≤ 6 MiB','PSS ≤ 6 MiB'],
+ ['0.0.2','0.0.2','Window manager.','Pencere yöneticisi.','Focus, move and resize, Alt+Tab, workspaces.','Odak, taşıma ve boyutlandırma, Alt+Tab, çalışma alanları.','',''],
+ ['0.0.3','0.0.3','Shell moves in.','Shell içeri taşınır.','bar becomes scene items; Sounding wallpaper; launcher.','bar sahne öğesi olur; Sounding duvar kâğıdı; launcher.','PSS ≤ 8 MiB','PSS ≤ 8 MiB'],
+ ['0.0.4','0.0.4','Appearance.','Görünüş.','Animations, blur, shadows, title bars.','Animasyonlar, blur, gölgeler, başlık çubukları.','',''],
+ ['0.0.5','0.0.5','System.','Sistem.','Settings, tray, notifications, lock screen, activity monitor.','Ayarlar, tepsi, bildirimler, kilit ekranı, aktivite monitörü.','PSS ≤ 10, RSS ≤ 16','PSS ≤ 10, RSS ≤ 16'],
+ ['0.0.6','0.0.6','Several outputs.','Çoklu ekran.','Scaling, direct scanout, adaptive sync.','Ölçekleme, doğrudan scanout, adaptive sync.','',''],
+ ['0.1.0','0.1.0','Daily use.','Günlük kullanım.','Xwayland on demand, game protocols, screen sharing.','Talep üzerine Xwayland, oyun protokolleri, ekran paylaşımı.','30 days without a crash','30 gün çökmeden']];
+function renderCourse(){const tr=L();$('#wps').innerHTML=WPS.map(w=>`<li class="wp"><span class="v">${tr?w[1]:w[0]}</span><div><h3>${tr?w[3]:w[2]}</h3> <p>${tr?w[5]:w[4]}</p></div>${w[6]?`<span class="gate">${tr?w[7]:w[6]}</span>`:'<span></span>'}</li>`).join('')}
+
+/* theme */
+function rethemed(){if(!userMode){desk.dataset.mode=isDark()?'night':'day';opt.mode=desk.dataset.mode;syncSettings()}drawSea(performance.now());renderLegend();drawCells(cellP);drawCurve(-1)}
+new MutationObserver(rethemed).observe(root,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',rethemed);
+document.fonts&&document.fonts.ready.then(()=>{drawSea(performance.now());drawCells(cellP);drawCurve(-1)});
+
+renderPresets();renderCourse();renderLaunch();rethemed();hex();stats();pins();
+}
+</script>
+</body>
+</html>
