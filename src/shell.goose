@@ -9,6 +9,7 @@ import src.theme;
 import src.core;
 import src.anim;
 import src.editor;
+import src.archiver;
 
 let BAR_H: i32   = 30;
 let TITLE_H: i32 = 32;
@@ -398,6 +399,80 @@ fn draw_editor(st: core::CoreState&, ow: i32, oh: i32, cmds: zar::Cmd[:], n: i32
     emit_text(cmds, n, ex + ew - 160, sy + 1, 146, 24, th.muted, 11, zar::TXT_MONO | zar::TXT_RIGHT, "UTF-8   IBM Plex Mono");
 }
 
+// Built-in WinRAR-style Chart Archiver (Super+A): toolbar, entry table, status bar.
+fn draw_archiver(st: core::CoreState&, ow: i32, oh: i32, cmds: zar::Cmd[:], n: i32&) {
+    if !st.arc.open { return; }
+    let th = theme::get_theme(st.night);
+    let aw: i32 = 760;
+    let ah: i32 = 460;
+    let ax = (ow - aw) / 2;
+    let ay = BAR_H + (oh - BAR_H - ah) / 2;
+    let tint: u32 = if st.night { 0x0C131CF0 } else { 0xF7FAFBF0 };
+
+    // Outer frosted panel + title bar.
+    emit_blur(cmds, n, ax, ay, aw, ah, tint, th.fg, 3.0, 1.5);
+    emit_rect(cmds, n, ax + 1, ay + 1, aw - 2, 30, th.w2, 0, 2.0, 0.0);
+    emit_rect(cmds, n, ax + 1, ay + 31, aw - 2, 1, th.border, 0, 0.0, 0.0);
+    emit_text(cmds, n, ax + 14, ay + 1, 120, 30, th.fg, 12, zar::TXT_BOLD, "Archiver");
+    if st.arc.path_len > 0 {
+        emit_text(cmds, n, ax + 100, ay + 1, 440, 30, th.muted, 12, zar::TXT_MONO, st.arc.path[0..st.arc.path_len]);
+    }
+
+    // WinRAR-style action toolbar: [E] Extract  [T] Test  [C] Create .tar.zst  [Esc] Close.
+    let ty = ay + 38;
+    emit_rect(cmds, n, ax + 12, ty, 112, 26, th.w2, th.border, 3.0, 1.0);
+    emit_text(cmds, n, ax + 12, ty, 112, 26, th.fg, 11, zar::TXT_MONO | zar::TXT_CENTER, "[E] Extract");
+    emit_rect(cmds, n, ax + 132, ty, 96, 26, th.w2, th.border, 3.0, 1.0);
+    emit_text(cmds, n, ax + 132, ty, 96, 26, th.fg, 11, zar::TXT_MONO | zar::TXT_CENTER, "[T] Test");
+    emit_rect(cmds, n, ax + 236, ty, 152, 26, th.w2, th.border, 3.0, 1.0);
+    emit_text(cmds, n, ax + 236, ty, 152, 26, th.fg, 11, zar::TXT_MONO | zar::TXT_CENTER, "[C] Create .tar.zst");
+    emit_text(cmds, n, ax + aw - 210, ty, 196, 26, th.muted, 11, zar::TXT_MONO | zar::TXT_RIGHT, "zip / tar.zst / 7z / rar");
+    emit_rect(cmds, n, ax + 1, ty + 32, aw - 2, 1, th.border, 0, 0.0, 0.0);
+
+    // Entry rows (up to 16 visible from st.arc.scroll).
+    let list_y = ty + 38;
+    let lh: i32 = 21;
+    var ln: i32 = 0;
+    var pos: i32 = 0;
+    while pos < st.arc.list_len && ln < st.arc.scroll + 16 {
+        let start = pos;
+        while pos < st.arc.list_len && st.arc.listing[pos] != 10 { pos = pos + 1; }
+        let end = pos;
+        if pos < st.arc.list_len && st.arc.listing[pos] == 10 { pos = pos + 1; }
+        if ln >= st.arc.scroll {
+            let row = ln - st.arc.scroll;
+            let ry = list_y + row * lh;
+            let sel = ln == st.arc.sel;
+            if sel { emit_rect(cmds, n, ax + 10, ry, aw - 20, lh, th.fg, 0, 2.0, 0.0); }
+            let fg = if sel { th.surface } else { th.fg };
+            var dend = end;
+            if dend - start > 86 { dend = start + 86; }
+            if dend > start {
+                emit_text(cmds, n, ax + 18, ry, aw - 36, lh, fg, 12, zar::TXT_MONO, st.arc.listing[start..dend]);
+            }
+        }
+        ln = ln + 1;
+    }
+    if st.arc.list_len == 0 {
+        emit_text(cmds, n, ax + 20, list_y + 40, aw - 40, 26, th.muted, 13, zar::TXT_CENTER, "No archive loaded (launch with --archive <file> or press [C])");
+    }
+
+    // Bottom status bar.
+    let sy = ay + ah - 26;
+    emit_rect(cmds, n, ax + 1, sy, aw - 2, 1, th.border, 0, 0.0, 0.0);
+    emit_rect(cmds, n, ax + 1, sy + 1, aw - 2, 24, th.w2, 0, 0.0, 0.0);
+    var ebuf: u8[4] = ['0', '0', '0', '0'];
+    let e0 = fmt_u4(ebuf, archiver::line_count(st.arc));
+    emit_text(cmds, n, ax + 14, sy + 1, 44, 24, th.fg, 11, zar::TXT_MONO, ebuf[e0..4]);
+    emit_text(cmds, n, ax + 50, sy + 1, 90, 24, th.muted, 11, zar::TXT_MONO, "entries");
+    let smsg = if st.arc.status == 1 { "Extracted OK" }
+               else if st.arc.status == 2 { "Integrity OK" }
+               else if st.arc.status == 3 { "Archive Created" }
+               else if st.arc.status < 0 { "Operation Failed" }
+               else { "Ready (bsdtar / libarchive)" };
+    emit_text(cmds, n, ax + aw - 250, sy + 1, 236, 24, th.fg, 11, zar::TXT_MONO | zar::TXT_RIGHT, smsg);
+}
+
 // Full-screen in-scene Lock Screen (Super+L).
 fn draw_lock(st: core::CoreState&, ow: i32, oh: i32, cmds: zar::Cmd[:], n: i32&) {
     let th = theme::get_theme(true);
@@ -464,6 +539,7 @@ fn build_scene(st: core::CoreState&, out_idx: i32, cmds: zar::Cmd[:]) -> i32 {
     // 3. Top 30px bar + in-scene overlays (launcher, settings, activity, toast, OSD).
     draw_bar(st, ow, cmds, n);
     draw_editor(st, ow, oh, cmds, n);
+    draw_archiver(st, ow, oh, cmds, n);
     draw_launcher(st, ow, oh, cmds, n);
     draw_settings(st, ow, oh, cmds, n);
     draw_activity(st, ow, cmds, n);

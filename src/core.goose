@@ -10,6 +10,7 @@ import src.zar;
 import src.theme;
 import src.anim;
 import src.editor;
+import src.archiver;
 
 let MAX_WINS: i32        = 256;
 let MAX_OUTS: i32        = 8;
@@ -47,6 +48,10 @@ let ACT_SAVE_CFG: i32    = 13;
 let ACT_SET_SCALE: i32   = 14;
 let ACT_EDIT_LOAD: i32   = 15;
 let ACT_EDIT_SAVE: i32   = 16;
+let ACT_ARC_LIST: i32    = 17;
+let ACT_ARC_EXTRACT: i32 = 18;
+let ACT_ARC_TEST: i32    = 19;
+let ACT_ARC_CREATE: i32  = 20;
 
 struct Rect {
     x: i32,
@@ -131,6 +136,7 @@ struct CoreState {
     osd_expire_ms: u32,
     osd_val: i32,
     ed: editor::EditorState,
+    arc: archiver::ArcState,
     actions: Action[64],
     action_count: i32,
 }
@@ -631,6 +637,30 @@ fn handle_ev(st: CoreState&, ev: zar::Ev) {
             return;
         }
 
+        // When Archiver is open, capture Up/Down, E (extract), T (test), C (create), Esc (close).
+        if st.arc.open {
+            if sym == zar::KEY_Escape {
+                st.arc.open = false;
+                damage_all(st);
+            } else if sym == zar::KEY_Up {
+                archiver::move_sel(st.arc, -1);
+                damage_all(st);
+            } else if sym == zar::KEY_Down {
+                archiver::move_sel(st.arc, 1);
+                damage_all(st);
+            } else if sym == 101 || sym == 69 {
+                push_action(st, ACT_ARC_EXTRACT, 0, 0, 0, 0, 0);
+                damage_all(st);
+            } else if sym == 116 || sym == 84 {
+                push_action(st, ACT_ARC_TEST, 0, 0, 0, 0, 0);
+                damage_all(st);
+            } else if sym == 99 || sym == 67 {
+                push_action(st, ACT_ARC_CREATE, 0, 0, 0, 0, 0);
+                damage_all(st);
+            }
+            return;
+        }
+
         // When Code Editor is open, capture typing, arrows, Ctrl+S save, and Esc close.
         if st.ed.open {
             let has_ctrl = (mods & 4) != 0;
@@ -746,6 +776,16 @@ fn handle_ev(st: CoreState&, ev: zar::Ev) {
         } else if has_super && has_shift && (sym == 77 || sym == 109) {
             // Super+Shift+M toggles Activity Monitor.
             st.activity_open = !st.activity_open;
+            damage_all(st);
+        } else if has_super && (sym == 97 || sym == 65) {
+            // Super+A toggles built-in WinRAR-style Chart Archiver.
+            st.arc.open = !st.arc.open;
+            st.launcher_open = false;
+            st.settings_open = false;
+            st.ed.open = false;
+            if st.arc.open && st.arc.path_len > 0 {
+                push_action(st, ACT_ARC_LIST, 0, 0, 0, 0, 0);
+            }
             damage_all(st);
         } else if has_super && (sym == 101 || sym == 69) {
             // Super+E toggles built-in Chart Code Editor.

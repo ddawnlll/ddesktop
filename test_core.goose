@@ -164,5 +164,17 @@ fn main() {
     core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: zar::KEY_Escape, b: 0, c: 1, d: 0, time_ms: 2506, rsv: 0 });
     assert_eq(if st.ed.open { 1 } else { 0 }, 0, "Esc closes Code Editor");
 
+    // v0.4.0 Built-in WinRAR-style Archiver tests: Super+A open, E extract, T test, Esc close.
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 97, b: zar::MOD_SUPER, c: 30, d: 0, time_ms: 2600, rsv: 0 });
+    assert_eq(if st.arc.open { 1 } else { 0 }, 1, "Super+A opens Archiver");
+    st.action_count = 0;
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 116, b: 0, c: 20, d: 0, time_ms: 2601, rsv: 0 });
+    assert_eq(st.actions[0].kind, core::ACT_ARC_TEST, "T emits ACT_ARC_TEST");
+    st.action_count = 0;
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 101, b: 0, c: 18, d: 0, time_ms: 2602, rsv: 0 });
+    assert_eq(st.actions[0].kind, core::ACT_ARC_EXTRACT, "E emits ACT_ARC_EXTRACT");
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: zar::KEY_Escape, b: 0, c: 1, d: 0, time_ms: 2603, rsv: 0 });
+    assert_eq(if st.arc.open { 1 } else { 0 }, 0, "Esc closes Archiver");
+
     print("PASS: test_core (all assertions)");
 }

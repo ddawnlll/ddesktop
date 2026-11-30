@@ -4,8 +4,9 @@ import src.zar;
 import src.core;
 import src.shell;
 import src.editor;
+import src.archiver;
 
-let VERSION = "0.3.0";
+let VERSION = "0.4.0";
 
 // Execute deferred C side-effects produced by pure core::handle_ev().
 fn run_actions(st: core::CoreState&) {
@@ -53,6 +54,18 @@ fn run_actions(st: core::CoreState&) {
             }
         } else if a.kind == core::ACT_EDIT_SAVE {
             zar::dd_file_write(st.ed.path[0..st.ed.path_len], st.ed.buf[0..st.ed.len]);
+        } else if a.kind == core::ACT_ARC_LIST {
+            let n = zar::dd_arc_list(st.arc.path[0..st.arc.path_len], st.arc.listing);
+            if n >= 0 { st.arc.list_len = n; st.arc.status = 0; } else { st.arc.status = -1; }
+        } else if a.kind == core::ACT_ARC_EXTRACT {
+            let rc = zar::dd_arc_extract(st.arc.path[0..st.arc.path_len], ".");
+            st.arc.status = if rc == 0 { 1 } else { -1 };
+        } else if a.kind == core::ACT_ARC_TEST {
+            let rc = zar::dd_arc_test(st.arc.path[0..st.arc.path_len]);
+            st.arc.status = if rc == 0 { 2 } else { -1 };
+        } else if a.kind == core::ACT_ARC_CREATE {
+            let rc = zar::dd_arc_create("ddesktop-backup.tar.zst", "README.md");
+            st.arc.status = if rc == 0 { 3 } else { -1 };
         }
     }
     st.action_count = 0;
@@ -71,6 +84,7 @@ fn main() {
     var start_activity = false;
     var start_notif = false;
     var start_editor_path: const u8[:] = "";
+    var start_arc_path: const u8[:] = "";
 
     var i: i32 = 1;
     while i < argv.len as i32 {
@@ -104,6 +118,9 @@ fn main() {
         } else if argv[i] == "--editor" && i + 1 < argv.len as i32 {
             start_editor_path = argv[i + 1];
             i = i + 1;
+        } else if argv[i] == "--archive" && i + 1 < argv.len as i32 {
+            start_arc_path = argv[i + 1];
+            i = i + 1;
         }
         i = i + 1;
     }
@@ -131,6 +148,12 @@ fn main() {
         editor::set_path(st.ed, start_editor_path);
         let n = zar::dd_file_read(st.ed.path[0..st.ed.path_len], st.ed.buf);
         if n >= 0 { st.ed.len = n; }
+    }
+    if start_arc_path.len > 0 {
+        st.arc.open = true;
+        archiver::set_path(st.arc, start_arc_path);
+        let n = zar::dd_arc_list(st.arc.path[0..st.arc.path_len], st.arc.listing);
+        if n >= 0 { st.arc.list_len = n; }
     }
     let start_ms = zar::dd_now_ms();
     var shot_taken = false;
