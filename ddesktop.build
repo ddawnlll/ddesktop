@@ -1,0 +1,25 @@
+c_sources = [
+    "c/dd_ring.c",
+    "c/dd_gl.c",
+    "c/dd_zar.c",
+];
+
+c_include = [
+    "c",
+    "/usr/include/wlroots-0.20",
+    "/usr/include/pixman-1",
+    "/usr/include/libdrm",
+    "/usr/include/libpng16",
+];
+
+c_libs = [
+    "wlroots-0.20",
+    "wayland-server",
+    "xkbcommon",
+    "GLESv2",
+    "EGL",
+    "png16",
+    "m",
+];
+
+output = "ddesktop";

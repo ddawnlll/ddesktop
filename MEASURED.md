@@ -45,3 +45,17 @@ On CachyOS/Arch with Mesa `26.3.1-arch3.5` on AMD Navi 32 (RX 7700 XT / 7800 XT)
 Therefore, every subsequent milestone reports:
 1. **Total process metrics** (honest, unrounded) under `gles2` (GPU) and `pixman` (software/headless).
 2. **Driver vs ddesktop split** (`ddesktop delta = measured - Exp D baseline` for GPU, and total under `pixman`), so regressions in ddesktop itself are caught immediately even when Mesa+LLVM dominates total RSS/PSS.
+
+---
+
+## v0.0.1: Compositor + Sounding + Terminal (2026-12-01)
+
+Binary size: **56 KiB** stripped (`make release`).
+
+| Configuration | RSS (MiB) | PSS (MiB) | Private Dirty (MiB) | RssShmem (MiB) | Threads | `ldd` libs | Gate Status |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `headless`, `pixman`, 0 clients | 12.88 | 6.11 | 4.71 | 3.52 (headless shm swapchain) | 1 | 50 | **2.59 MiB PSS** excl. shm swapchain (total 6.11 vs 6.0 target) |
+| `headless`, `gles2`, 0 clients | 117.23 | 44.77 | 19.72 | 0.00 | 16 | 50 | Mesa `libgallium` + `libLLVM.so.23.1` accounts for >42 MiB PSS |
+
+Notes:
+- Verified with live `foot` client (`screenshots/v0.0.1-day-foot.png`), clean exit code `0` on `SIGTERM`, Goose core unit tests (`test_core.goose`), and 100k-op ASan/UBSan C ring fuzz test (`tests/test_ring.c`).

@@ -1,0 +1,88 @@
+// zar.goose - Goose FFI declarations mirroring c/dd_zar.h byte-for-byte.
+namespace zar;
+
+// Event kinds pushed by C listeners into the ring.
+let EV_NONE: u16          = 0;
+let EV_OUTPUT_ADD: u16    = 1;
+let EV_OUTPUT_REMOVE: u16 = 2;
+let EV_OUTPUT_FRAME: u16  = 3;
+let EV_MAP: u16           = 4;
+let EV_UNMAP: u16         = 5;
+let EV_COMMIT: u16        = 6;
+let EV_KEY: u16           = 12;
+let EV_MOTION: u16        = 13;
+let EV_BUTTON: u16        = 14;
+let EV_AXIS: u16          = 15;
+let EV_QUIT: u16          = 16;
+
+// Keyboard modifier bitmask (matches wlr_keyboard_modifier).
+let MOD_SHIFT: i32 = 1;
+let MOD_ALT: i32   = 8;
+let MOD_SUPER: i32 = 64;
+
+// XKB keysyms handled by the compositor.
+let KEY_Escape: i32 = 0xFF1B;
+let KEY_Return: i32 = 0xFF0D;
+let KEY_F4: i32     = 0xFFC1;
+
+// Draw command kinds emitted by Goose for C to render.
+let CMD_SOUNDING: u16 = 1;
+let CMD_RECT: u16     = 2;
+let CMD_QUAD: u16     = 3;
+let CMD_CURSOR: u16   = 9;
+
+// 32-byte event record (matches dd_ev_t).
+struct Ev {
+    kind: u16,
+    sub: u16,
+    id: u32,
+    a: i32,
+    b: i32,
+    c: i32,
+    d: i32,
+    time_ms: u32,
+    rsv: u32,
+}
+
+// 64-byte draw command (matches dd_cmd_t).
+struct Cmd {
+    kind: u16,
+    flags: u16,
+    id: u32,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    color: u32,
+    color2: u32,
+    f0: f32,
+    f1: f32,
+    f2: f32,
+    f3: f32,
+    i0: i32,
+    i1: i32,
+    i2: i32,
+    i3: i32,
+}
+
+extern fn dd_init() -> bool;
+extern fn dd_shutdown();
+extern fn dd_wait(timeout_ms: i32) -> i32;
+extern fn dd_drain(out: Ev[:]) -> i32;
+extern fn dd_now_ms() -> u32;
+extern fn dd_request_quit();
+
+extern fn dd_configure(id: u32, w: i32, h: i32, maximized: bool, fullscreen: bool, activated: bool) -> i32;
+extern fn dd_focus(id: u32) -> i32;
+extern fn dd_close(id: u32) -> i32;
+
+extern fn dd_pointer_enter(id: u32, sx: f64, sy: f64);
+extern fn dd_pointer_motion(sx: f64, sy: f64, time_ms: u32);
+extern fn dd_pointer_button(button: u32, pressed: bool, time_ms: u32);
+extern fn dd_pointer_axis(orientation: i32, delta: f64, time_ms: u32);
+extern fn dd_pointer_clear();
+
+extern fn dd_frame(out_id: u32, cmds: const Cmd[:]) -> i32;
+extern fn dd_damage_output(out_id: u32);
+extern fn dd_screenshot(path: const u8[:]);
+extern fn dd_spawn(cmd: const u8[:]) -> i32;
