@@ -9,6 +9,7 @@
  */
 #define _GNU_SOURCE
 #define WLR_USE_UNSTABLE
+#include "dd_apps.h"
 #include "dd_gl.h"
 #include "dd_ring.h"
 #include "dd_text.h"
@@ -625,6 +626,7 @@ bool dd_init(void) {
     wl_signal_add(&g_backend->events.new_input, &g_new_input);
 
     dd_text_init();
+    dd_apps_scan();
 
     const char *sock = wl_display_add_socket_auto(g_dpy);
     if (!sock) return false;
@@ -936,9 +938,9 @@ static void cfg_path(char *out, size_t n) {
     snprintf(out, n, "%s/.config/ddesktop/rc", home);
 }
 
-/* Packed config: bit0=night, bit1=reduce_motion, bit2=dnd, bits 8..15=scale_pct. */
+/* Packed config: bit0=night, bit1=reduce_motion, bit2=dnd, bit3=ffm, bits 8..15=scale_pct. */
 int32_t dd_cfg_load(void) {
-    int night = 0, reduce = 0, dnd = 0, scale = 100;
+    int night = 0, reduce = 0, dnd = 0, ffm = 0, scale = 100;
     char path[256];
     cfg_path(path, sizeof(path));
     FILE *f = fopen(path, "r");
@@ -948,6 +950,7 @@ int32_t dd_cfg_load(void) {
             if (strncmp(line, "night=", 6) == 0)               night  = atoi(line + 6) != 0;
             else if (strncmp(line, "reduce_motion=", 14) == 0) reduce = atoi(line + 14) != 0;
             else if (strncmp(line, "dnd=", 4) == 0)            dnd    = atoi(line + 4) != 0;
+            else if (strncmp(line, "ffm=", 4) == 0)            ffm    = atoi(line + 4) != 0;
             else if (strncmp(line, "scale=", 6) == 0) {
                 int s = atoi(line + 6);
                 if (s == 100 || s == 125 || s == 150) scale = s;
@@ -955,7 +958,7 @@ int32_t dd_cfg_load(void) {
         }
         fclose(f);
     }
-    return (night ? 1 : 0) | (reduce ? 2 : 0) | (dnd ? 4 : 0) | ((scale & 0xFF) << 8);
+    return (night ? 1 : 0) | (reduce ? 2 : 0) | (dnd ? 4 : 0) | (ffm ? 8 : 0) | ((scale & 0xFF) << 8);
 }
 
 void dd_cfg_save(int32_t packed) {
@@ -972,7 +975,7 @@ void dd_cfg_save(int32_t packed) {
     if (!f) return;
     int scale = (packed >> 8) & 0xFF;
     if (scale != 100 && scale != 125 && scale != 150) scale = 100;
-    fprintf(f, "night=%d\nreduce_motion=%d\ndnd=%d\nscale=%d\n",
-            (packed & 1) ? 1 : 0, (packed & 2) ? 1 : 0, (packed & 4) ? 1 : 0, scale);
+    fprintf(f, "night=%d\nreduce_motion=%d\ndnd=%d\nffm=%d\nscale=%d\n",
+            (packed & 1) ? 1 : 0, (packed & 2) ? 1 : 0, (packed & 4) ? 1 : 0, (packed & 8) ? 1 : 0, scale);
     fclose(f);
 }

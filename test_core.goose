@@ -140,5 +140,13 @@ fn main() {
     assert_eq(st.actions[0].kind, core::ACT_SET_SCALE, "scale change emits ACT_SET_SCALE for output 1");
     assert_eq(st.actions[1].kind, core::ACT_SET_SCALE, "scale change emits ACT_SET_SCALE for output 2");
 
+    // v0.2.0 Minimize/restore & focus-follows-mouse tests.
+    core::set_minimized(st, 20, true);
+    assert_eq((st.wins[idx20].flags & core::FLAG_MINIMIZED) as i32, core::FLAG_MINIMIZED as i32, "window 20 minimized");
+    assert_eq(core::hit_win(st, st.wins[idx20].box.x + 10, st.wins[idx20].box.y + 10), -1, "minimized window skipped in hit test");
+    core::set_minimized(st, 20, false);
+    assert_eq((st.wins[idx20].flags & core::FLAG_MINIMIZED) as i32, 0, "window 20 restored");
+    assert_eq(st.focus_id as i32, 20, "restored window regains focus");
+
     print("PASS: test_core (all assertions)");
 }

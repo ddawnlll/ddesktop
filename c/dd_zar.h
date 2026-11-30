@@ -143,5 +143,9 @@ int32_t  dd_cfg_load(void);
 void     dd_cfg_save(int32_t packed);
 void     dd_output_set_scale(uint32_t out_id, int32_t scale_pct);
 void     dd_output_set_vrr(uint32_t out_id, bool enabled);
+int32_t  dd_apps_count(void);
+int32_t  dd_apps_name(int32_t idx, dd_bytes_t out);
+int32_t  dd_apps_cat(int32_t idx, dd_bytes_t out);
+int32_t  dd_apps_launch(int32_t idx);
 
 #endif

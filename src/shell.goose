@@ -353,12 +353,12 @@ fn build_scene(st: core::CoreState&, out_idx: i32, cmds: zar::Cmd[:]) -> i32 {
         return n;
     }
 
-    // 2. Mapped windows on current workspace (bottom -> top).
+    // 2. Mapped, non-minimized windows on current workspace (bottom -> top).
     for i: i32 in 0..st.win_count {
         let idx = st.win_order[i];
         if idx < 0 { continue; }
         let w = st.wins[idx];
-        if (w.flags & core::FLAG_MAPPED) == 0 || w.ws != st.cur_ws { continue; }
+        if (w.flags & core::FLAG_MAPPED) == 0 || (w.flags & core::FLAG_MINIMIZED) != 0 || w.ws != st.cur_ws { continue; }
 
         let is_full = (w.flags & core::FLAG_FULLSCREEN) != 0;
         if !is_full {

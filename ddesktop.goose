@@ -4,7 +4,7 @@ import src.zar;
 import src.core;
 import src.shell;
 
-let VERSION = "0.1.0";
+let VERSION = "0.2.0";
 
 // Execute deferred C side-effects produced by pure core::handle_ev().
 fn run_actions(st: core::CoreState&) {
@@ -110,6 +110,7 @@ fn main() {
     st.clock_hm = zar::dd_clock_hm();
     st.mem_pct  = zar::dd_mem_pct();
     st.self_rss_kib = zar::dd_proc_rss_kib();
+    st.app_count_dyn = zar::dd_apps_count();
     let start_ms = zar::dd_now_ms();
     var shot_taken = false;
 

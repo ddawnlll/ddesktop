@@ -22,6 +22,7 @@ let FLAG_MAPPED: u16     = 1;
 let FLAG_FOCUSED: u16    = 2;
 let FLAG_MAXIMIZED: u16  = 4;
 let FLAG_FULLSCREEN: u16 = 8;
+let FLAG_MINIMIZED: u16  = 16;
 
 // Interactive pointer drag modes.
 let DRAG_NONE: i32   = 0;
@@ -119,7 +120,9 @@ struct CoreState {
     activity_open: bool,
     locked: bool,
     dnd: bool,
+    ffm: bool,
     scale_pct: i32,
+    app_count_dyn: i32,
     notif_active: bool,
     notif_expire_ms: u32,
     osd_expire_ms: u32,
@@ -133,6 +136,7 @@ fn pack_cfg(st: CoreState&) -> i32 {
     if st.night { p = p | 1; }
     if st.reduce_motion { p = p | 2; }
     if st.dnd { p = p | 4; }
+    if st.ffm { p = p | 8; }
     let sc = if st.scale_pct == 125 || st.scale_pct == 150 { st.scale_pct } else { 100 };
     return p | ((sc & 255) << 8);
 }
@@ -141,6 +145,7 @@ fn apply_cfg(st: CoreState&, packed: i32) {
     st.night = (packed & 1) != 0;
     st.reduce_motion = (packed & 2) != 0;
     st.dnd = (packed & 4) != 0;
+    st.ffm = (packed & 8) != 0;
     let sc = (packed >> 8) & 255;
     st.scale_pct = if sc == 125 || sc == 150 { sc } else { 100 };
 }
@@ -456,11 +461,29 @@ fn begin_drag(st: CoreState&, id: u32, mode: i32) {
 }
 
 // Topmost mapped window on the current workspace containing (px, py).
+// Minimize or restore a window.
+fn set_minimized(st: CoreState&, id: u32, want: bool) {
+    let idx = find_win_idx(st, id);
+    if idx < 0 { return; }
+    if want {
+        st.wins[idx].flags = (st.wins[idx].flags | FLAG_MINIMIZED) & ~FLAG_FOCUSED;
+        if st.focus_id == id {
+            st.focus_id = 0;
+            focus_top_on_ws(st);
+        }
+    } else {
+        st.wins[idx].flags = st.wins[idx].flags & ~FLAG_MINIMIZED;
+        focus_win(st, id);
+    }
+    damage_all(st);
+}
+
 fn hit_win(st: CoreState&, px: i32, py: i32) -> i32 {
     var i: i32 = st.win_count - 1;
     while i >= 0 {
         let idx = st.win_order[i];
-        if idx >= 0 && (st.wins[idx].flags & FLAG_MAPPED) != 0 && st.wins[idx].ws == st.cur_ws {
+        if idx >= 0 && (st.wins[idx].flags & FLAG_MAPPED) != 0 &&
+           (st.wins[idx].flags & FLAG_MINIMIZED) == 0 && st.wins[idx].ws == st.cur_ws {
             let b = st.wins[idx].box;
             if px >= b.x && px < b.x + b.w && py >= b.y && py < b.y + b.h { return idx; }
         }
@@ -681,6 +704,9 @@ fn handle_ev(st: CoreState&, ev: zar::Ev) {
             // Super+Shift+M toggles Activity Monitor.
             st.activity_open = !st.activity_open;
             damage_all(st);
+        } else if has_super && (sym == 104 || sym == 72) {
+            // Super+H minimizes the focused window.
+            if st.focus_id != 0 { set_minimized(st, st.focus_id, true); }
         } else if has_super && sym == zar::KEY_Return {
             push_action(st, ACT_SPAWN_TERM, 0, 0, 0, 0, 0);
         } else if has_super && (sym == zar::KEY_Escape || (has_shift && (sym == 81 || sym == 113))) {
@@ -739,6 +765,7 @@ fn handle_ev(st: CoreState&, ev: zar::Ev) {
         let idx = hit_win(st, st.ptr_x, st.ptr_y);
         if idx >= 0 {
             let wid = st.wins[idx].id;
+            if st.ffm && wid != st.focus_id { focus_win(st, wid); }
             let sx = st.ptr_x - st.wins[idx].box.x;
             let sy = st.ptr_y - st.wins[idx].box.y;
             if st.ptr_win_id != wid {
@@ -806,6 +833,8 @@ fn handle_ev(st: CoreState&, ev: zar::Ev) {
                             push_action(st, ACT_CLOSE, wid, 0, 0, 0, 0);
                         } else if ev.b >= b.x + b.w - 60 {
                             set_maximized(st, wid, (st.wins[idx].flags & FLAG_MAXIMIZED) == 0);
+                        } else if ev.b >= b.x + b.w - 90 {
+                            set_minimized(st, wid, true);
                         } else {
                             begin_drag(st, wid, DRAG_MOVE);
                         }

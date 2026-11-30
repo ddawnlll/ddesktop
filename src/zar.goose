@@ -124,3 +124,7 @@ extern fn dd_cfg_load() -> i32;
 extern fn dd_cfg_save(packed: i32);
 extern fn dd_output_set_scale(out_id: u32, scale_pct: i32);
 extern fn dd_output_set_vrr(out_id: u32, enabled: bool);
+extern fn dd_apps_count() -> i32;
+extern fn dd_apps_name(idx: i32, out: u8[:]) -> i32;
+extern fn dd_apps_cat(idx: i32, out: u8[:]) -> i32;
+extern fn dd_apps_launch(idx: i32) -> i32;

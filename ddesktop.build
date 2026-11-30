@@ -1,6 +1,7 @@
 c_sources = [
     "c/dd_ring.c",
     "c/dd_text.c",
+    "c/dd_apps.c",
     "c/dd_gl.c",
     "c/dd_zar.c",
 ];
