@@ -22,3 +22,26 @@ All numbers in this file are directly measured on this machine. Targets are alwa
 | 0.0.5 / 0.1.0 | ≤ 10.0 MiB | ≤ 16.0 MiB | ≤ 6.0 MiB |
 
 ---
+
+## Phase 0: Baseline & Renderer Experiments (2026-12-01)
+
+All experiments measured with `tools/measure.sh` (1 headless output 1280×800, 0 clients, 1 initial frame rendered, idle). Running `labwc` session measured for comparison.
+
+| Target / Experiment | RSS (MiB) | PSS (MiB) | Private Dirty (MiB) | RssShmem (MiB) | Threads | `ldd` libs | Notes |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `labwc` (running session) | 132.64 | 104.26 | 30.38 | 15.12 | 19 | 84 | Active session w/ foot (`memfd` 13.6 MiB), Mesa gallium+LLVM, rsvg, HarfBuzz, NotoColorEmoji |
+| **Exp A**: empty Goose binary | 2.25 | 0.21 | 0.11 | 0.00 | 1 | 4 | Goose v2026.4 + libc baseline |
+| **Exp B**: Goose + `libwayland-server` | 2.41 | 0.28 | 0.13 | 0.00 | 1 | 6 | Wayland protocol server overhead: +0.07 MiB PSS |
+| **Exp C**: wlroots 0.20 (`pixman`) | 8.06 | 2.32 | 0.91 | 0.00 | 1 | 48 | Framework without GPU driver; 1 thread |
+| **Exp D**: wlroots 0.20 (`gles2`) | 99.42 | 66.94 | 14.15 | 0.00 | 11 | 48 | Mesa 26.3.1 `libgallium` (~37 MiB) + `libLLVM.so.23.1` (~36 MiB); +64.62 MiB PSS over Exp C |
+| **Exp D2**: `gles2` + `MALLOC_ARENA_MAX=1` | 99.50 | 66.81 | 14.08 | 0.00 | 11 | 48 | Negligible difference (-0.13 MiB PSS) |
+| **Exp E**: wlroots 0.20 (`vulkan`) | 90.45 | 59.75 | 6.50 | 0.00 | 7 | 48 | RADV + GBM allocator still maps `libgallium` + `libLLVM.so.23.1` on Arch/CachyOS; +57.43 MiB PSS over Exp C |
+| **Exp E2**: `vulkan` + `MALLOC_ARENA_MAX=1` | 90.51 | 59.77 | 6.47 | 0.00 | 7 | 48 | Negligible difference (+0.02 MiB PSS) |
+
+### Key Phase 0 Finding (Driver Split)
+
+On CachyOS/Arch with Mesa `26.3.1-arch3.5` on AMD Navi 32 (RX 7700 XT / 7800 XT), **the GPU driver stack alone (`libgallium` + `libLLVM.so.23.1`) adds 57.43–64.62 MiB PSS** before any compositor UI or desktop code runs. Even `vulkan` pulls in `libgallium` + `libLLVM` via GBM and RADV on this distro packaging. By contrast, the Goose + Wayland + wlroots core without the GPU driver (`Exp C`) is **2.32 MiB PSS / 0.91 MiB Private Dirty / 1 thread**.
+
+Therefore, every subsequent milestone reports:
+1. **Total process metrics** (honest, unrounded) under `gles2` (GPU) and `pixman` (software/headless).
+2. **Driver vs ddesktop split** (`ddesktop delta = measured - Exp D baseline` for GPU, and total under `pixman`), so regressions in ddesktop itself are caught immediately even when Mesa+LLVM dominates total RSS/PSS.
