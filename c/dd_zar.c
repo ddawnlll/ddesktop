@@ -32,10 +32,21 @@
 #include <wlr/render/wlr_renderer.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_cursor.h>
+#include <wlr/types/wlr_cursor_shape_v1.h>
+#include <wlr/types/wlr_data_control_v1.h>
 #include <wlr/types/wlr_data_device.h>
 #include <wlr/types/wlr_fractional_scale_v1.h>
+#include <wlr/types/wlr_gamma_control_v1.h>
+#include <wlr/types/wlr_idle_inhibit_v1.h>
+#include <wlr/types/wlr_idle_notify_v1.h>
+#include <wlr/types/wlr_pointer_constraints_v1.h>
 #include <wlr/types/wlr_presentation_time.h>
+#include <wlr/types/wlr_primary_selection_v1.h>
+#include <wlr/types/wlr_relative_pointer_v1.h>
+#include <wlr/types/wlr_screencopy_v1.h>
+#include <wlr/types/wlr_tearing_control_v1.h>
 #include <wlr/types/wlr_viewporter.h>
+#include <wlr/types/wlr_xdg_activation_v1.h>
 #include <wlr/types/wlr_input_device.h>
 #include <wlr/types/wlr_keyboard.h>
 #include <wlr/types/wlr_output.h>
@@ -564,9 +575,20 @@ bool dd_init(void) {
     wlr_compositor_create(g_dpy, 6, g_renderer);
     wlr_subcompositor_create(g_dpy);
     wlr_data_device_manager_create(g_dpy);
+    wlr_primary_selection_v1_device_manager_create(g_dpy);
+    wlr_data_control_manager_v1_create(g_dpy);
     wlr_fractional_scale_manager_v1_create(g_dpy, 1);
     wlr_viewporter_create(g_dpy);
     wlr_presentation_create(g_dpy, g_backend, 2);
+    wlr_screencopy_manager_v1_create(g_dpy);
+    wlr_relative_pointer_manager_v1_create(g_dpy);
+    wlr_pointer_constraints_v1_create(g_dpy);
+    wlr_idle_inhibit_v1_create(g_dpy);
+    wlr_idle_notifier_v1_create(g_dpy);
+    wlr_xdg_activation_v1_create(g_dpy);
+    wlr_cursor_shape_manager_v1_create(g_dpy, 1);
+    wlr_gamma_control_manager_v1_create(g_dpy);
+    wlr_tearing_control_manager_v1_create(g_dpy, 1);
 
     g_layout = wlr_output_layout_create(g_dpy);
     g_new_output.notify = on_new_output;

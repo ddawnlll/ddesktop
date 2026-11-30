@@ -51,11 +51,25 @@ typedef struct {
 | `DD_CMD_SOUNDING` (1) | Procedural nautical-chart wallpaper (`i0=night`, `f0=tide_sec`) |
 | `DD_CMD_RECT` (2) | SDF rounded rectangle (`f0=radius`, `f1=border_w`, `color=fill`, `color2=border`) |
 | `DD_CMD_QUAD` (3) | Client Wayland surface texture (`id=win`, `f0=radius`, `f1=opacity`) |
+| `DD_CMD_TEXT` (4) | FreeType2 A8 glyph run from per-frame 32 KiB text arena (`i0=off`, `i1=len`, `i2=px`, `i3=style`) |
+| `DD_CMD_BLUR_RECT` (5) | Frosted Chart panel over cached 1/2-res 2-pass Kawase blurred Sounding wallpaper |
 | `DD_CMD_CURSOR` (9) | Procedural software cursor at `(x, y)` |
 
 ## 3. FFI Functions
 
 - **Loop**: `dd_init()`, `dd_shutdown()`, `dd_wait(timeout_ms)`, `dd_drain(out[])`, `dd_now_ms()`, `dd_request_quit()`
-- **Windows**: `dd_configure(id, w, h, max, full, act)`, `dd_focus(id)`, `dd_close(id)`
+- **Windows**: `dd_title(id, out[])`, `dd_configure(id, w, h, max, full, act)`, `dd_focus(id)`, `dd_close(id)`
 - **Pointer**: `dd_pointer_enter(id, sx, sy)`, `dd_pointer_motion(sx, sy, t)`, `dd_pointer_button(btn, pressed, t)`, `dd_pointer_axis(ori, delta, t)`, `dd_pointer_clear()`
-- **Render**: `dd_frame(out_id, cmds[])`, `dd_damage_output(out_id)`, `dd_screenshot(path)`, `dd_spawn(cmd)`
+- **Render & Text**: `dd_text_reset()`, `dd_text_push(s)`, `dd_frame(out_id, cmds[])`, `dd_damage_output(out_id)`, `dd_screenshot(path)`, `dd_spawn(cmd)`
+- **Outputs, Status & Config**: `dd_clock_hm()`, `dd_ms_to_next_min()`, `dd_mem_pct()`, `dd_proc_rss_kib()`, `dd_cfg_load()`, `dd_cfg_save(packed)`, `dd_output_set_scale(out_id, scale_pct)`, `dd_output_set_vrr(out_id, enabled)`
+
+## 4. Configuration (`~/.config/ddesktop/rc`)
+
+Plain `key=value` text loaded at startup and written immediately on change from Settings (`Super+,`):
+
+```ini
+night=0
+reduce_motion=0
+dnd=0
+scale=100
+```

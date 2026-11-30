@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=ddesktop
+Comment=Single-process Wayland desktop (Chart & Sounding)
+Exec=ddesktop
+Type=Application
+DesktopNames=ddesktop

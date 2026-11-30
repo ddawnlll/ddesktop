@@ -4,7 +4,7 @@ import src.zar;
 import src.core;
 import src.shell;
 
-let VERSION = "0.0.6";
+let VERSION = "0.1.0";
 
 // Execute deferred C side-effects produced by pure core::handle_ev().
 fn run_actions(st: core::CoreState&) {

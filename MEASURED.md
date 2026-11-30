@@ -125,3 +125,17 @@ Binary size: **97 KiB** stripped (`make release`).
 | `headless`, `pixman`, 1 output | 15.27 | 7.30 | 5.23 | 3.52 (headless shm swapchain) | 1 | 54 | **PASS** (3.78 MiB excl. shm) |
 
 Added: `wp_fractional_scale_manager_v1`, `wp_viewporter`, `wp_presentation`, live `dd_output_set_scale()` (100% / 125% / 150%), zero-copy fullscreen direct scanout fast path, Adaptive Sync (VRR) toggle, and multi-output support (`WLR_HEADLESS_OUTPUTS=2`).
+
+---
+
+## v0.1.0: Complete Single-Process Wayland Desktop (2026-12-01)
+
+Binary size: **97 KiB** stripped (`make release`).
+
+| Configuration | RSS (MiB) | PSS (MiB) | Private Dirty (MiB) | RssShmem (MiB) | Threads | `ldd` libs | Gate Status |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `headless`, `pixman`, 0 clients | 15.22 | 7.36 | 5.23 | 3.52 (headless shm swapchain) | 1 | 54 | **PASS** (3.84 MiB excl. shm; 14x smaller PSS than `labwc` 104.26 MiB) |
+| Soak test: after 5 `foot` map/unmap cycles | 15.48 | 7.47 | 5.26 | 3.52 | 1 | 54 | **PASS** (+4 KiB Private Dirty across 5 cycles, clean exit 0) |
+
+Wayland protocols registered:
+`wl_compositor` (v6), `wl_subcompositor`, `wl_data_device_manager`, `xdg_wm_base` (v3), `zxdg_decoration_manager_v1`, `zwp_primary_selection_device_manager_v1`, `zwlr_data_control_manager_v1`, `wp_fractional_scale_manager_v1`, `wp_viewporter`, `wp_presentation`, `zwlr_screencopy_manager_v1`, `zwp_relative_pointer_manager_v1`, `zwp_pointer_constraints_v1`, `zwp_idle_inhibit_manager_v1`, `ext_idle_notifier_v1`, `xdg_activation_v1`, `wp_cursor_shape_manager_v1`, `zwlr_gamma_control_manager_v1`, `wp_tearing_control_manager_v1`.

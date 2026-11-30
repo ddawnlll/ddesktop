@@ -6,12 +6,21 @@ A single-process, single-thread Wayland desktop where the compositor, window man
 - **Thin C layer ("zar")**: `wlroots 0.20` (DRM/KMS, libinput, xdg-shell, protocols) + custom GLES2 shaders (with `WLR_RENDERER=pixman` fallback)
 - **Visual language**: Chart theme (`docs/DESIGN.md`) and procedural *Sounding* nautical-chart wallpaper
 
-## Build & Test
+## Build, Install & Test
 
 ```sh
-make release   # builds stripped ./ddesktop binary (~56 KB)
-make test      # runs Goose core unit tests + ASan/UBSan C ring fuzz tests
+make release   # builds stripped ./ddesktop binary (97 KiB)
+make test      # runs Goose core unit tests + ASan/UBSan 100k-op C ring fuzz test
+./install.sh   # installs binary + ddesktop.desktop to ~/.local (or PREFIX=/usr/local)
 ```
+
+## Measured Footprint (v0.1.0)
+
+- **Binary**: **97 KiB** stripped (`make release`)
+- **Memory**: **7.36 MiB PSS** (`headless`, `pixman`, 0 clients; **3.84 MiB** excl. headless shm swapchain; **14x** smaller PSS than `labwc` 104.26 MiB)
+- **Threads**: **1** (single process, single `poll()`, 0 idle wakeups between minute ticks)
+- **Soak test**: +4 KiB Private Dirty across 5 `foot` map/unmap cycles, clean exit `0` on `SIGTERM`
+- **Wayland protocols**: 19 registered (`wl_compositor` v6, `xdg_wm_base` v3, `zxdg_decoration_manager_v1`, `wp_fractional_scale_manager_v1`, `wp_viewporter`, `wp_presentation`, `zwlr_screencopy_manager_v1`, `zwp_relative_pointer_manager_v1`, `zwp_pointer_constraints_v1`, `zwp_idle_inhibit_manager_v1`, `ext_idle_notifier_v1`, `zwp_primary_selection_device_manager_v1`, `zwlr_data_control_manager_v1`, `xdg_activation_v1`, `wp_cursor_shape_manager_v1`, `zwlr_gamma_control_manager_v1`, `wp_tearing_control_manager_v1`, `wl_subcompositor`, `wl_data_device_manager`)
 
 ## Run
 
@@ -26,7 +35,7 @@ WLR_BACKENDS=wayland ./ddesktop -s foot
 WLR_BACKENDS=headless WLR_RENDERER=gles2 ./ddesktop -s foot --screenshot out.png --quit-ms
 ```
 
-## Keybindings (v0.0.5)
+## Keybindings (v0.1.0)
 
 | Binding | Action |
 |---|---|
