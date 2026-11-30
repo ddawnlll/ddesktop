@@ -59,3 +59,15 @@ Binary size: **56 KiB** stripped (`make release`).
 
 Notes:
 - Verified with live `foot` client (`screenshots/v0.0.1-day-foot.png`), clean exit code `0` on `SIGTERM`, Goose core unit tests (`test_core.goose`), and 100k-op ASan/UBSan C ring fuzz test (`tests/test_ring.c`).
+
+---
+
+## v0.0.2: Window Manager (2026-12-01)
+
+Binary size: **60 KiB** stripped (`make release`).
+
+| Configuration | RSS (MiB) | PSS (MiB) | Private Dirty (MiB) | RssShmem (MiB) | Threads | `ldd` libs |
+|---|---:|---:|---:|---:|---:|---:|
+| `headless`, `pixman`, 0 clients | 12.78 | 5.69 | 4.75 | 3.52 (headless shm swapchain) | 1 | 50 |
+
+Added: interactive move/resize, maximize/restore, fullscreen, left/right half snap, 4 workspaces, Alt+Tab cycling, and full Goose unit test coverage.

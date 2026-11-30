@@ -3,7 +3,7 @@ import os;
 import src.zar;
 import src.core;
 
-let VERSION = "0.0.1";
+let VERSION = "0.0.2";
 
 // Execute deferred C side-effects produced by pure core::handle_ev().
 fn run_actions(st: core::CoreState&) {
@@ -12,7 +12,7 @@ fn run_actions(st: core::CoreState&) {
         if a.kind == core::ACT_FOCUS {
             zar::dd_focus(a.id);
         } else if a.kind == core::ACT_CONFIGURE {
-            zar::dd_configure(a.id, a.a, a.b, a.c != 0, false, a.d != 0);
+            zar::dd_configure(a.id, a.a, a.b, (a.c & 1) != 0, (a.c & 2) != 0, a.d != 0);
         } else if a.kind == core::ACT_CLOSE {
             zar::dd_close(a.id);
         } else if a.kind == core::ACT_SPAWN_TERM {

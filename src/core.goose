@@ -11,10 +11,18 @@ import src.theme;
 
 let MAX_WINS: i32 = 256;
 let MAX_OUTS: i32 = 8;
+let WORKSPACE_COUNT: i32 = 4;
 
 // Window state flags.
-let FLAG_MAPPED: u16  = 1;
-let FLAG_FOCUSED: u16 = 2;
+let FLAG_MAPPED: u16     = 1;
+let FLAG_FOCUSED: u16    = 2;
+let FLAG_MAXIMIZED: u16  = 4;
+let FLAG_FULLSCREEN: u16 = 8;
+
+// Interactive pointer drag modes.
+let DRAG_NONE: i32   = 0;
+let DRAG_MOVE: i32   = 1;
+let DRAG_RESIZE: i32 = 2;
 
 // Side-effect actions emitted by core for ddesktop.goose to run on C zar.
 let ACT_FOCUS: i32      = 1;
@@ -39,6 +47,7 @@ struct Rect {
 struct Win {
     id: u32,
     box: Rect,
+    saved: Rect, // Pre-maximize / pre-fullscreen geometry for clean restore.
     ws: u8,
     flags: u16,
 }
@@ -73,6 +82,11 @@ struct CoreState {
     ptr_x: i32,
     ptr_y: i32,
     ptr_win_id: u32,
+    drag_mode: i32,
+    drag_win_id: u32,
+    drag_start_x: i32,
+    drag_start_y: i32,
+    drag_orig: Rect,
     night: bool,
     running: bool,
     actions: Action[64],
@@ -143,12 +157,21 @@ fn raise_win(st: CoreState&, slot: i32) {
     st.win_order[st.win_count - 1] = slot;
 }
 
+// Emit a configure action matching the window's current box and flags.
+fn send_configure(st: CoreState&, idx: i32) {
+    let w = st.wins[idx];
+    let is_max: i32  = if (w.flags & FLAG_MAXIMIZED)  != 0 { 1 } else { 0 };
+    let is_full: i32 = if (w.flags & FLAG_FULLSCREEN) != 0 { 2 } else { 0 };
+    let is_act: i32  = if (w.flags & FLAG_FOCUSED)    != 0 { 1 } else { 0 };
+    push_action(st, ACT_CONFIGURE, w.id, w.box.w, w.box.h, is_max | is_full, is_act);
+}
+
 // Switch keyboard focus and active decoration state to window `id` (0 clears).
 fn focus_win(st: CoreState&, id: u32) {
     let old = find_win_idx(st, st.focus_id);
     if old >= 0 && st.wins[old].id != id {
         st.wins[old].flags = st.wins[old].flags & ~FLAG_FOCUSED;
-        push_action(st, ACT_CONFIGURE, st.wins[old].id, st.wins[old].box.w, st.wins[old].box.h, 0, 0);
+        send_configure(st, old);
     }
 
     st.focus_id = id;
@@ -157,11 +180,118 @@ fn focus_win(st: CoreState&, id: u32) {
         st.wins[idx].flags = st.wins[idx].flags | FLAG_FOCUSED;
         raise_win(st, idx);
         push_action(st, ACT_FOCUS, id, 0, 0, 0, 0);
-        push_action(st, ACT_CONFIGURE, id, st.wins[idx].box.w, st.wins[idx].box.h, 0, 1);
+        send_configure(st, idx);
     } else {
         push_action(st, ACT_FOCUS, 0, 0, 0, 0, 0);
     }
     damage_all(st);
+}
+
+// Focus the topmost mapped window on the active workspace (or clear if empty).
+fn focus_top_on_ws(st: CoreState&) {
+    var i: i32 = st.win_count - 1;
+    while i >= 0 {
+        let idx = st.win_order[i];
+        if idx >= 0 && (st.wins[idx].flags & FLAG_MAPPED) != 0 && st.wins[idx].ws == st.cur_ws {
+            focus_win(st, st.wins[idx].id);
+            return;
+        }
+        i = i - 1;
+    }
+    focus_win(st, 0);
+}
+
+// Toggle maximized state, saving and restoring the window's floating box.
+fn set_maximized(st: CoreState&, id: u32, want: bool) {
+    let idx = find_win_idx(st, id);
+    if idx < 0 { return; }
+    let already = (st.wins[idx].flags & FLAG_MAXIMIZED) != 0;
+    if want == already { return; }
+    if want {
+        st.wins[idx].saved = st.wins[idx].box;
+        st.wins[idx].box = Rect { x: 0, y: 0, w: primary_out_w(st), h: primary_out_h(st) };
+        st.wins[idx].flags = st.wins[idx].flags | FLAG_MAXIMIZED;
+    } else {
+        st.wins[idx].box = st.wins[idx].saved;
+        st.wins[idx].flags = st.wins[idx].flags & ~FLAG_MAXIMIZED;
+    }
+    send_configure(st, idx);
+    damage_all(st);
+}
+
+// Toggle fullscreen state, saving and restoring geometry.
+fn set_fullscreen(st: CoreState&, id: u32, want: bool) {
+    let idx = find_win_idx(st, id);
+    if idx < 0 { return; }
+    let already = (st.wins[idx].flags & FLAG_FULLSCREEN) != 0;
+    if want == already { return; }
+    if want {
+        if (st.wins[idx].flags & FLAG_MAXIMIZED) == 0 {
+            st.wins[idx].saved = st.wins[idx].box;
+        }
+        st.wins[idx].box = Rect { x: 0, y: 0, w: primary_out_w(st), h: primary_out_h(st) };
+        st.wins[idx].flags = st.wins[idx].flags | FLAG_FULLSCREEN;
+    } else {
+        st.wins[idx].box = st.wins[idx].saved;
+        st.wins[idx].flags = st.wins[idx].flags & ~FLAG_FULLSCREEN;
+    }
+    send_configure(st, idx);
+    damage_all(st);
+}
+
+// Snap focused window to left (right_half=false) or right (right_half=true) half.
+fn snap_win(st: CoreState&, id: u32, right_half: bool) {
+    let idx = find_win_idx(st, id);
+    if idx < 0 { return; }
+    let ow = primary_out_w(st);
+    let oh = primary_out_h(st);
+    let half_w = ow / 2;
+    let x = if right_half { half_w } else { 0 };
+    st.wins[idx].flags = st.wins[idx].flags & ~(FLAG_MAXIMIZED | FLAG_FULLSCREEN);
+    st.wins[idx].box = Rect { x: x, y: 0, w: half_w, h: oh };
+    send_configure(st, idx);
+    damage_all(st);
+}
+
+// Switch active workspace (0..3) and focus its topmost window.
+fn switch_ws(st: CoreState&, ws: u8) {
+    if ws >= WORKSPACE_COUNT || ws == st.cur_ws { return; }
+    st.cur_ws = ws;
+    st.drag_mode = DRAG_NONE;
+    focus_top_on_ws(st);
+    damage_all(st);
+}
+
+// Move focused window to another workspace.
+fn move_focused_to_ws(st: CoreState&, ws: u8) {
+    let idx = find_win_idx(st, st.focus_id);
+    if idx < 0 || ws >= WORKSPACE_COUNT { return; }
+    st.wins[idx].ws = ws;
+    if ws != st.cur_ws { focus_top_on_ws(st); }
+    damage_all(st);
+}
+
+// Alt+Tab: cycle focus to the bottom-most window on the current workspace.
+fn cycle_focus_ws(st: CoreState&) {
+    for i: i32 in 0..st.win_count {
+        let idx = st.win_order[i];
+        if idx >= 0 && (st.wins[idx].flags & FLAG_MAPPED) != 0 &&
+           st.wins[idx].ws == st.cur_ws && st.wins[idx].id != st.focus_id {
+            focus_win(st, st.wins[idx].id);
+            return;
+        }
+    }
+}
+
+// Begin an interactive move or resize drag on window `id`.
+fn begin_drag(st: CoreState&, id: u32, mode: i32) {
+    let idx = find_win_idx(st, id);
+    if idx < 0 { return; }
+    st.drag_mode = mode;
+    st.drag_win_id = id;
+    st.drag_start_x = st.ptr_x;
+    st.drag_start_y = st.ptr_y;
+    st.drag_orig = st.wins[idx].box;
 }
 
 // Topmost mapped window on the current workspace containing (px, py).
@@ -223,9 +353,11 @@ fn handle_ev(st: CoreState&, ev: zar::Ev) {
         if wx < 24 { wx = 24; }
         if wy < 40 { wy = 40; }
 
+        let init_box = Rect { x: wx, y: wy, w: w, h: h };
         st.wins[slot] = Win {
             id: ev.id,
-            box: Rect { x: wx, y: wy, w: w, h: h },
+            box: init_box,
+            saved: init_box,
             ws: st.cur_ws,
             flags: FLAG_MAPPED,
         };
@@ -252,10 +384,27 @@ fn handle_ev(st: CoreState&, ev: zar::Ev) {
             st.win_count = st.win_count - 1;
         }
         if st.focus_id == ev.id {
-            let next_id = if st.win_count > 0 { st.wins[st.win_order[st.win_count - 1]].id } else { 0 };
-            focus_win(st, next_id);
+            focus_top_on_ws(st);
         }
+        if st.drag_win_id == ev.id { st.drag_mode = DRAG_NONE; }
         damage_all(st);
+        return;
+    }
+
+    if ev.kind == zar::EV_REQ_MAX {
+        set_maximized(st, ev.id, ev.a != 0);
+        return;
+    }
+    if ev.kind == zar::EV_REQ_FULL {
+        set_fullscreen(st, ev.id, ev.a != 0);
+        return;
+    }
+    if ev.kind == zar::EV_REQ_MOVE {
+        begin_drag(st, ev.id, DRAG_MOVE);
+        return;
+    }
+    if ev.kind == zar::EV_REQ_RESIZE {
+        begin_drag(st, ev.id, DRAG_RESIZE);
         return;
     }
 
@@ -285,6 +434,24 @@ fn handle_ev(st: CoreState&, ev: zar::Ev) {
             push_action(st, ACT_QUIT, 0, 0, 0, 0, 0);
         } else if (has_super && (sym == 113 || sym == 81)) || (has_alt && sym == zar::KEY_F4) {
             if st.focus_id != 0 { push_action(st, ACT_CLOSE, st.focus_id, 0, 0, 0, 0); }
+        } else if has_alt && sym == zar::KEY_Tab {
+            cycle_focus_ws(st);
+        } else if has_super && (sym == 109 || sym == 77) { // Super+M: toggle maximize
+            let idx = find_win_idx(st, st.focus_id);
+            if idx >= 0 { set_maximized(st, st.focus_id, (st.wins[idx].flags & FLAG_MAXIMIZED) == 0); }
+        } else if (has_super && (sym == 102 || sym == 70)) || sym == zar::KEY_F11 { // Super+F / F11: fullscreen
+            let idx = find_win_idx(st, st.focus_id);
+            if idx >= 0 { set_fullscreen(st, st.focus_id, (st.wins[idx].flags & FLAG_FULLSCREEN) == 0); }
+        } else if has_super && sym == zar::KEY_Left {
+            snap_win(st, st.focus_id, false);
+        } else if has_super && sym == zar::KEY_Right {
+            snap_win(st, st.focus_id, true);
+        } else if has_super && sym >= 49 && sym <= 52 { // Super+1..4: switch workspace
+            switch_ws(st, (sym - 49) as u8);
+        } else if has_super && has_shift && (sym == 33 || sym == 64 || sym == 35 || sym == 36) {
+            // Super+Shift+1..4 (! @ # $): move focused window to workspace
+            let ws: u8 = if sym == 33 { 0 } else if sym == 64 { 1 } else if sym == 35 { 2 } else { 3 };
+            move_focused_to_ws(st, ws);
         }
         return;
     }
@@ -292,6 +459,29 @@ fn handle_ev(st: CoreState&, ev: zar::Ev) {
     if ev.kind == zar::EV_MOTION {
         st.ptr_x = ev.a;
         st.ptr_y = ev.b;
+
+        if st.drag_mode != DRAG_NONE {
+            let idx = find_win_idx(st, st.drag_win_id);
+            if idx >= 0 {
+                let dx = st.ptr_x - st.drag_start_x;
+                let dy = st.ptr_y - st.drag_start_y;
+                if st.drag_mode == DRAG_MOVE {
+                    st.wins[idx].box.x = st.drag_orig.x + dx;
+                    st.wins[idx].box.y = st.drag_orig.y + dy;
+                } else if st.drag_mode == DRAG_RESIZE {
+                    var nw = st.drag_orig.w + dx;
+                    var nh = st.drag_orig.h + dy;
+                    if nw < 200 { nw = 200; }
+                    if nh < 140 { nh = 140; }
+                    st.wins[idx].box.w = nw;
+                    st.wins[idx].box.h = nh;
+                    send_configure(st, idx);
+                }
+                damage_all(st);
+            }
+            return;
+        }
+
         let idx = hit_win(st, st.ptr_x, st.ptr_y);
         if idx >= 0 {
             let wid = st.wins[idx].id;
@@ -312,10 +502,23 @@ fn handle_ev(st: CoreState&, ev: zar::Ev) {
     }
 
     if ev.kind == zar::EV_BUTTON {
+        if ev.sub == 0 && st.drag_mode != DRAG_NONE {
+            st.drag_mode = DRAG_NONE;
+            return;
+        }
         let idx = hit_win(st, ev.b, ev.c);
+        let has_super = (ev.d & zar::MOD_SUPER) != 0;
         if ev.sub == 1 && idx >= 0 {
             let wid = st.wins[idx].id;
             if st.focus_id != wid { focus_win(st, wid); }
+            if has_super && ev.a == zar::BTN_LEFT {
+                begin_drag(st, wid, DRAG_MOVE);
+                return;
+            }
+            if has_super && ev.a == zar::BTN_RIGHT {
+                begin_drag(st, wid, DRAG_RESIZE);
+                return;
+            }
             if st.ptr_win_id != wid {
                 st.ptr_win_id = wid;
                 push_action(st, ACT_PTR_ENTER, wid, ev.b - st.wins[idx].box.x, ev.c - st.wins[idx].box.y, 0, 0);

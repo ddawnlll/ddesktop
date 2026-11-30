@@ -76,6 +76,10 @@ enum {
     DD_EV_MAP           = 4,  /* id=win, a=w, b=h, d=ssd */
     DD_EV_UNMAP         = 5,  /* id=win */
     DD_EV_COMMIT        = 6,  /* id=win, a=w, b=h */
+    DD_EV_REQ_MAX       = 8,  /* id=win, a=want_max */
+    DD_EV_REQ_FULL      = 9,  /* id=win, a=want_full */
+    DD_EV_REQ_MOVE      = 10, /* id=win */
+    DD_EV_REQ_RESIZE    = 11, /* id=win, a=edges */
     DD_EV_KEY           = 12, /* sub=pressed, a=keysym, b=mods, c=keycode, d=utf32 */
     DD_EV_MOTION        = 13, /* a=x, b=y */
     DD_EV_BUTTON        = 14, /* sub=pressed, a=button, b=x, c=y, d=mods */

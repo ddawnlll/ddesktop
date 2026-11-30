@@ -26,12 +26,19 @@ WLR_BACKENDS=wayland ./ddesktop -s foot
 WLR_BACKENDS=headless WLR_RENDERER=gles2 ./ddesktop -s foot --screenshot out.png --quit-ms
 ```
 
-## Keybindings (v0.0.1)
+## Keybindings (v0.0.2)
 
 | Binding | Action |
 |---|---|
 | `Super + Enter` | Launch `foot` terminal |
 | `Super + Q` / `Alt + F4` | Close focused window |
+| `Super + M` | Toggle maximize |
+| `Super + F` / `F11` | Toggle fullscreen |
+| `Super + Left` / `Right` | Snap window to left / right half |
+| `Super + 1..4` | Switch workspace (1–4) |
+| `Super + Shift + 1..4` | Move focused window to workspace |
+| `Super + Left-drag` / `Right-drag` | Move / resize window |
+| `Alt + Tab` | Cycle windows on current workspace |
 | `Super + Escape` / `Super + Shift + Q` | Quit cleanly |
 
 ## Documentation

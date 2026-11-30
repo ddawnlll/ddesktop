@@ -65,6 +65,10 @@ typedef struct {
     struct wl_listener unmap;
     struct wl_listener commit;
     struct wl_listener destroy;
+    struct wl_listener req_move;
+    struct wl_listener req_resize;
+    struct wl_listener req_max;
+    struct wl_listener req_full;
 } dd_win_t;
 
 typedef struct {
@@ -268,6 +272,34 @@ static void on_win_commit(struct wl_listener *l, void *data) {
     push_ev((dd_ev_t){ .kind = DD_EV_COMMIT, .id = w->id, .a = bw, .b = bh });
 }
 
+static void on_win_req_move(struct wl_listener *l, void *data) {
+    (void)data;
+    dd_win_t *w = wl_container_of(l, w, req_move);
+    push_ev((dd_ev_t){ .kind = DD_EV_REQ_MOVE, .id = w->id });
+}
+
+static void on_win_req_resize(struct wl_listener *l, void *data) {
+    dd_win_t *w = wl_container_of(l, w, req_resize);
+    struct wlr_xdg_toplevel_resize_event *ev = data;
+    push_ev((dd_ev_t){ .kind = DD_EV_REQ_RESIZE, .id = w->id, .a = (int32_t)ev->edges });
+}
+
+static void on_win_req_max(struct wl_listener *l, void *data) {
+    (void)data;
+    dd_win_t *w = wl_container_of(l, w, req_max);
+    if (w->toplevel->base->initialized) {
+        push_ev((dd_ev_t){ .kind = DD_EV_REQ_MAX, .id = w->id, .a = w->toplevel->requested.maximized ? 1 : 0 });
+    }
+}
+
+static void on_win_req_full(struct wl_listener *l, void *data) {
+    (void)data;
+    dd_win_t *w = wl_container_of(l, w, req_full);
+    if (w->toplevel->base->initialized) {
+        push_ev((dd_ev_t){ .kind = DD_EV_REQ_FULL, .id = w->id, .a = w->toplevel->requested.fullscreen ? 1 : 0 });
+    }
+}
+
 static void on_win_destroy(struct wl_listener *l, void *data) {
     (void)data;
     dd_win_t *w = wl_container_of(l, w, destroy);
@@ -275,6 +307,10 @@ static void on_win_destroy(struct wl_listener *l, void *data) {
     wl_list_remove(&w->unmap.link);
     wl_list_remove(&w->commit.link);
     wl_list_remove(&w->destroy.link);
+    wl_list_remove(&w->req_move.link);
+    wl_list_remove(&w->req_resize.link);
+    wl_list_remove(&w->req_max.link);
+    wl_list_remove(&w->req_full.link);
     uint32_t id = w->id;
     bool was_mapped = w->mapped;
     w->in_use = false;
@@ -307,6 +343,14 @@ static void on_new_toplevel(struct wl_listener *l, void *data) {
     wl_signal_add(&tl->base->surface->events.commit, &slot->commit);
     slot->destroy.notify = on_win_destroy;
     wl_signal_add(&tl->events.destroy, &slot->destroy);
+    slot->req_move.notify = on_win_req_move;
+    wl_signal_add(&tl->events.request_move, &slot->req_move);
+    slot->req_resize.notify = on_win_req_resize;
+    wl_signal_add(&tl->events.request_resize, &slot->req_resize);
+    slot->req_max.notify = on_win_req_max;
+    wl_signal_add(&tl->events.request_maximize, &slot->req_max);
+    slot->req_full.notify = on_win_req_full;
+    wl_signal_add(&tl->events.request_fullscreen, &slot->req_full);
 }
 
 static void on_new_deco(struct wl_listener *l, void *data) {

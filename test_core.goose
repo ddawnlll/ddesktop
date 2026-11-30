@@ -43,5 +43,43 @@ fn main() {
     assert_eq(st.win_count, 0, "win_count after UNMAP");
     assert_eq(st.focus_id as i32, 0, "focus_id after UNMAP");
 
+    // v0.0.2 WM tests: two windows, Alt+Tab, maximize/restore, snap, workspaces, drag move/resize.
+    core::handle_ev(st, zar::Ev { kind: zar::EV_MAP, sub: 0, id: 20, a: 500, b: 300, c: 0, d: 1, time_ms: 5, rsv: 0 });
+    core::handle_ev(st, zar::Ev { kind: zar::EV_MAP, sub: 0, id: 21, a: 500, b: 300, c: 0, d: 1, time_ms: 6, rsv: 0 });
+    assert_eq(st.focus_id as i32, 21, "second window gets focus");
+
+    // Alt+Tab cycles focus back to window 20.
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: zar::KEY_Tab, b: zar::MOD_ALT, c: 15, d: 0, time_ms: 7, rsv: 0 });
+    assert_eq(st.focus_id as i32, 20, "Alt+Tab cycles to window 20");
+
+    // Super+M maximizes window 20 to 1280x800, second Super+M restores 500x300.
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 109, b: zar::MOD_SUPER, c: 50, d: 0, time_ms: 8, rsv: 0 });
+    let idx20 = core::find_win_idx(st, 20);
+    assert_eq(st.wins[idx20].box.w, 1280, "maximize sets width to output width");
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 109, b: zar::MOD_SUPER, c: 50, d: 0, time_ms: 9, rsv: 0 });
+    assert_eq(st.wins[idx20].box.w, 500, "second Super+M restores width");
+
+    // Super+Right snaps to right half (x=640, w=640).
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: zar::KEY_Right, b: zar::MOD_SUPER, c: 106, d: 0, time_ms: 10, rsv: 0 });
+    assert_eq(st.wins[idx20].box.x, 640, "snap right sets x=640");
+    assert_eq(st.wins[idx20].box.w, 640, "snap right sets w=640");
+
+    // Super+2 switches to empty workspace 1 -> focus clears to 0; Super+1 returns -> focus 20.
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 50, b: zar::MOD_SUPER, c: 3, d: 0, time_ms: 11, rsv: 0 });
+    assert_eq(st.cur_ws as i32, 1, "Super+2 switches to workspace 1");
+    assert_eq(st.focus_id as i32, 0, "empty workspace clears focus");
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 49, b: zar::MOD_SUPER, c: 2, d: 0, time_ms: 12, rsv: 0 });
+    assert_eq(st.focus_id as i32, 20, "returning to ws 0 restores focus");
+
+    // Super+Left-drag moves window 20 by (+30, +40).
+    let ox = st.wins[idx20].box.x;
+    let oy = st.wins[idx20].box.y;
+    core::handle_ev(st, zar::Ev { kind: zar::EV_MOTION, sub: 0, id: 0, a: ox + 10, b: oy + 10, c: 0, d: 0, time_ms: 13, rsv: 0 });
+    core::handle_ev(st, zar::Ev { kind: zar::EV_BUTTON, sub: 1, id: 0, a: zar::BTN_LEFT, b: ox + 10, c: oy + 10, d: zar::MOD_SUPER, time_ms: 14, rsv: 0 });
+    core::handle_ev(st, zar::Ev { kind: zar::EV_MOTION, sub: 0, id: 0, a: ox + 40, b: oy + 50, c: 0, d: 0, time_ms: 15, rsv: 0 });
+    core::handle_ev(st, zar::Ev { kind: zar::EV_BUTTON, sub: 0, id: 0, a: zar::BTN_LEFT, b: ox + 40, c: oy + 50, d: zar::MOD_SUPER, time_ms: 16, rsv: 0 });
+    assert_eq(st.wins[idx20].box.x, ox + 30, "drag move updates x");
+    assert_eq(st.wins[idx20].box.y, oy + 40, "drag move updates y");
+
     print("PASS: test_core (all assertions)");
 }

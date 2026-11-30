@@ -6,3 +6,4 @@ Autonomous build log for ddesktop 0.1.0.
 - 2026-12-01 01:54 (+03:00): Created public GitHub repository `https://github.com/ddawnlll/ddesktop`, copied specs and website reference, initialized `tools/measure.sh` and tracking docs. Starting Phase 0 measurements.
 - 2026-12-01 01:57 (+03:00): Completed Phase 0 experiments A-E and labwc baseline. Documented Mesa+LLVM driver split in `MEASURED.md` and selected GLES2 primary + Pixman fallback in `DECISIONS.md`. Starting v0.0.1.
 - 2026-12-01 02:13 (+03:00): Installed Ponytail skill globally, refactored v0.0.1 for clarity/wu wei (56 KB binary, zero warnings). Verified upright Sounding wallpaper + live `foot` terminal, clean `SIGTERM` exit 0, unit + ASan ring tests, and recorded measurements in `MEASURED.md`. Releasing `v0.0.1`.
+- 2026-12-01 02:16 (+03:00): Completed v0.0.2 (focus, move/resize, maximize/fullscreen, snap, 4 workspaces, Alt+Tab, unit tests). 60 KiB binary, 5.69 MiB PSS (pixman). Releasing `v0.0.2`.

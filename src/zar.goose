@@ -9,6 +9,10 @@ let EV_OUTPUT_FRAME: u16  = 3;
 let EV_MAP: u16           = 4;
 let EV_UNMAP: u16         = 5;
 let EV_COMMIT: u16        = 6;
+let EV_REQ_MAX: u16       = 8;
+let EV_REQ_FULL: u16      = 9;
+let EV_REQ_MOVE: u16      = 10;
+let EV_REQ_RESIZE: u16    = 11;
 let EV_KEY: u16           = 12;
 let EV_MOTION: u16        = 13;
 let EV_BUTTON: u16        = 14;
@@ -20,10 +24,18 @@ let MOD_SHIFT: i32 = 1;
 let MOD_ALT: i32   = 8;
 let MOD_SUPER: i32 = 64;
 
+// Mouse buttons (Linux input-event-codes).
+let BTN_LEFT: i32  = 272;
+let BTN_RIGHT: i32 = 273;
+
 // XKB keysyms handled by the compositor.
 let KEY_Escape: i32 = 0xFF1B;
 let KEY_Return: i32 = 0xFF0D;
+let KEY_Tab: i32    = 0xFF09;
+let KEY_Left: i32   = 0xFF51;
+let KEY_Right: i32  = 0xFF53;
 let KEY_F4: i32     = 0xFFC1;
+let KEY_F11: i32    = 0xFFC8;
 
 // Draw command kinds emitted by Goose for C to render.
 let CMD_SOUNDING: u16 = 1;
