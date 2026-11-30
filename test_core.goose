@@ -142,11 +142,27 @@ fn main() {
 
     // v0.2.0 Minimize/restore & focus-follows-mouse tests.
     core::set_minimized(st, 20, true);
-    assert_eq((st.wins[idx20].flags & core::FLAG_MINIMIZED) as i32, core::FLAG_MINIMIZED as i32, "window 20 minimized");
+    assert_eq(st.wins[idx20].flags & core::FLAG_MINIMIZED, core::FLAG_MINIMIZED, "window 20 minimized");
     assert_eq(core::hit_win(st, st.wins[idx20].box.x + 10, st.wins[idx20].box.y + 10), -1, "minimized window skipped in hit test");
     core::set_minimized(st, 20, false);
-    assert_eq((st.wins[idx20].flags & core::FLAG_MINIMIZED) as i32, 0, "window 20 restored");
+    assert_eq(st.wins[idx20].flags & core::FLAG_MINIMIZED, 0, "window 20 restored");
     assert_eq(st.focus_id as i32, 20, "restored window regains focus");
+
+    // v0.3.0 Built-in Chart Code Editor tests: type, newline, vertical move, backspace, Ctrl+S save.
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 101, b: zar::MOD_SUPER, c: 18, d: 0, time_ms: 2500, rsv: 0 });
+    assert_eq(if st.ed.open { 1 } else { 0 }, 1, "Super+E opens Code Editor");
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 104, b: 0, c: 35, d: 104, time_ms: 2501, rsv: 0 });
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 105, b: 0, c: 23, d: 105, time_ms: 2502, rsv: 0 });
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: zar::KEY_Return, b: 0, c: 28, d: 0, time_ms: 2503, rsv: 0 });
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 120, b: 0, c: 45, d: 120, time_ms: 2504, rsv: 0 });
+    assert_eq(st.ed.len, 4, "editor buffer has 4 bytes ('hi\\nx')");
+    assert_eq(if st.ed.dirty { 1 } else { 0 }, 1, "editor marks dirty on edit");
+    st.action_count = 0;
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 115, b: 4, c: 31, d: 0, time_ms: 2505, rsv: 0 });
+    assert_eq(st.actions[0].kind, core::ACT_EDIT_SAVE, "Ctrl+S emits ACT_EDIT_SAVE");
+    assert_eq(if st.ed.dirty { 1 } else { 0 }, 0, "Ctrl+S clears dirty flag");
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: zar::KEY_Escape, b: 0, c: 1, d: 0, time_ms: 2506, rsv: 0 });
+    assert_eq(if st.ed.open { 1 } else { 0 }, 0, "Esc closes Code Editor");
 
     print("PASS: test_core (all assertions)");
 }

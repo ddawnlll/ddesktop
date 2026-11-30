@@ -3,8 +3,9 @@ import os;
 import src.zar;
 import src.core;
 import src.shell;
+import src.editor;
 
-let VERSION = "0.2.0";
+let VERSION = "0.3.0";
 
 // Execute deferred C side-effects produced by pure core::handle_ev().
 fn run_actions(st: core::CoreState&) {
@@ -42,6 +43,16 @@ fn run_actions(st: core::CoreState&) {
             zar::dd_cfg_save(a.a);
         } else if a.kind == core::ACT_SET_SCALE {
             zar::dd_output_set_scale(a.id, a.a);
+        } else if a.kind == core::ACT_EDIT_LOAD {
+            let n = zar::dd_file_read(st.ed.path[0..st.ed.path_len], st.ed.buf);
+            if n >= 0 {
+                st.ed.len = n;
+                st.ed.cursor = 0;
+                st.ed.scroll = 0;
+                st.ed.dirty = false;
+            }
+        } else if a.kind == core::ACT_EDIT_SAVE {
+            zar::dd_file_write(st.ed.path[0..st.ed.path_len], st.ed.buf[0..st.ed.len]);
         }
     }
     st.action_count = 0;
@@ -59,6 +70,7 @@ fn main() {
     var start_lock = false;
     var start_activity = false;
     var start_notif = false;
+    var start_editor_path: const u8[:] = "";
 
     var i: i32 = 1;
     while i < argv.len as i32 {
@@ -89,6 +101,9 @@ fn main() {
             start_activity = true;
         } else if argv[i] == "--demo-notif" {
             start_notif = true;
+        } else if argv[i] == "--editor" && i + 1 < argv.len as i32 {
+            start_editor_path = argv[i + 1];
+            i = i + 1;
         }
         i = i + 1;
     }
@@ -111,6 +126,12 @@ fn main() {
     st.mem_pct  = zar::dd_mem_pct();
     st.self_rss_kib = zar::dd_proc_rss_kib();
     st.app_count_dyn = zar::dd_apps_count();
+    if start_editor_path.len > 0 {
+        st.ed.open = true;
+        editor::set_path(st.ed, start_editor_path);
+        let n = zar::dd_file_read(st.ed.path[0..st.ed.path_len], st.ed.buf);
+        if n >= 0 { st.ed.len = n; }
+    }
     let start_ms = zar::dd_now_ms();
     var shot_taken = false;
 

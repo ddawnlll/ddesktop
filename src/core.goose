@@ -9,6 +9,7 @@ namespace core;
 import src.zar;
 import src.theme;
 import src.anim;
+import src.editor;
 
 let MAX_WINS: i32        = 256;
 let MAX_OUTS: i32        = 8;
@@ -44,6 +45,8 @@ let ACT_FETCH_TITLE: i32 = 11;
 let ACT_SPAWN_APP: i32   = 12;
 let ACT_SAVE_CFG: i32    = 13;
 let ACT_SET_SCALE: i32   = 14;
+let ACT_EDIT_LOAD: i32   = 15;
+let ACT_EDIT_SAVE: i32   = 16;
 
 struct Rect {
     x: i32,
@@ -127,6 +130,7 @@ struct CoreState {
     notif_expire_ms: u32,
     osd_expire_ms: u32,
     osd_val: i32,
+    ed: editor::EditorState,
     actions: Action[64],
     action_count: i32,
 }
@@ -627,6 +631,45 @@ fn handle_ev(st: CoreState&, ev: zar::Ev) {
             return;
         }
 
+        // When Code Editor is open, capture typing, arrows, Ctrl+S save, and Esc close.
+        if st.ed.open {
+            let has_ctrl = (mods & 4) != 0;
+            if sym == zar::KEY_Escape {
+                st.ed.open = false;
+                damage_all(st);
+            } else if has_ctrl && (sym == 115 || sym == 83) {
+                st.ed.dirty = false;
+                st.ed.saved_ms = st.now_ms;
+                push_action(st, ACT_EDIT_SAVE, 0, 0, 0, 0, 0);
+                damage_all(st);
+            } else if sym == zar::KEY_Left && st.ed.cursor > 0 {
+                st.ed.cursor = st.ed.cursor - 1;
+                damage_all(st);
+            } else if sym == zar::KEY_Right && st.ed.cursor < st.ed.len {
+                st.ed.cursor = st.ed.cursor + 1;
+                damage_all(st);
+            } else if sym == zar::KEY_Up {
+                editor::move_vert(st.ed, -1);
+                damage_all(st);
+            } else if sym == zar::KEY_Down {
+                editor::move_vert(st.ed, 1);
+                damage_all(st);
+            } else if sym == zar::KEY_BackSpace {
+                editor::backspace(st.ed);
+                damage_all(st);
+            } else if sym == zar::KEY_Return {
+                editor::insert_byte(st.ed, 10);
+                damage_all(st);
+            } else if sym == zar::KEY_Tab {
+                for sp: i32 in 0..4 { editor::insert_byte(st.ed, 32); }
+                damage_all(st);
+            } else if !has_ctrl && ev.d >= 32 && ev.d < 127 {
+                editor::insert_byte(st.ed, ev.d as u8);
+                damage_all(st);
+            }
+            return;
+        }
+
         // When Settings is open, capture Up/Down/Enter/Space/Escape.
         if st.settings_open {
             if sym == zar::KEY_Escape {
@@ -703,6 +746,16 @@ fn handle_ev(st: CoreState&, ev: zar::Ev) {
         } else if has_super && has_shift && (sym == 77 || sym == 109) {
             // Super+Shift+M toggles Activity Monitor.
             st.activity_open = !st.activity_open;
+            damage_all(st);
+        } else if has_super && (sym == 101 || sym == 69) {
+            // Super+E toggles built-in Chart Code Editor.
+            st.ed.open = !st.ed.open;
+            st.launcher_open = false;
+            st.settings_open = false;
+            if st.ed.open && st.ed.path_len == 0 {
+                editor::set_path(st.ed, "README.md");
+                push_action(st, ACT_EDIT_LOAD, 0, 0, 0, 0, 0);
+            }
             damage_all(st);
         } else if has_super && (sym == 104 || sym == 72) {
             // Super+H minimizes the focused window.

@@ -8,6 +8,7 @@ import src.zar;
 import src.theme;
 import src.core;
 import src.anim;
+import src.editor;
 
 let BAR_H: i32   = 30;
 let TITLE_H: i32 = 32;
@@ -313,6 +314,90 @@ fn draw_osd(st: core::CoreState&, ow: i32, oh: i32, cmds: zar::Cmd[:], n: i32&) 
     emit_text(cmds, n, px, py, pw, ph, th.fg, 12, zar::TXT_MONO | zar::TXT_CENTER, msg);
 }
 
+// Built-in Chart Code Editor (Super+E): line numbers, syntax tinting, cursor, status bar.
+fn draw_editor(st: core::CoreState&, ow: i32, oh: i32, cmds: zar::Cmd[:], n: i32&) {
+    if !st.ed.open { return; }
+    let th = theme::get_theme(st.night);
+    let ew: i32 = 820;
+    let eh: i32 = 520;
+    let ex = (ow - ew) / 2;
+    let ey = BAR_H + (oh - BAR_H - eh) / 2;
+    let tint: u32 = if st.night { 0x0C131CF0 } else { 0xF7FAFBF0 };
+
+    // Outer frosted frame + 32px Chart title bar.
+    emit_blur(cmds, n, ex, ey, ew, eh, tint, th.fg, 3.0, 1.5);
+    emit_rect(cmds, n, ex + 1, ey + 1, ew - 2, 30, th.w2, 0, 2.0, 0.0);
+    emit_rect(cmds, n, ex + 1, ey + 31, ew - 2, 1, th.border, 0, 0.0, 0.0);
+    emit_text(cmds, n, ex + 14, ey + 1, 130, 30, th.fg, 12, zar::TXT_BOLD, "Code Editor");
+    if st.ed.path_len > 0 {
+        emit_text(cmds, n, ex + 120, ey + 1, 360, 30, th.muted, 12, zar::TXT_MONO, st.ed.path[0..st.ed.path_len]);
+    }
+    let hint = if st.ed.dirty { "* Modified   Ctrl+S Save   Esc Close" } else { "Saved   Ctrl+S Save   Esc Close" };
+    emit_text(cmds, n, ex + ew - 300, ey + 1, 286, 30, th.muted, 11, zar::TXT_MONO | zar::TXT_RIGHT, hint);
+
+    // 44px line-number gutter.
+    let gx = ex + 1;
+    let gy = ey + 32;
+    let gh = eh - 58;
+    emit_rect(cmds, n, gx, gy, 44, gh, th.w2, 0, 0.0, 0.0);
+    emit_rect(cmds, n, gx + 44, gy, 1, gh, th.border, 0, 0.0, 0.0);
+
+    // Render up to 22 visible lines from st.ed.scroll.
+    let cur_ln = editor::cursor_line(st.ed);
+    let cur_col = editor::cursor_col(st.ed);
+    var ln: i32 = 0;
+    var pos: i32 = 0;
+    let max_vis: i32 = 22;
+    let lh: i32 = 20;
+
+    while pos <= st.ed.len && ln < st.ed.scroll + max_vis {
+        let start = pos;
+        while pos < st.ed.len && st.ed.buf[pos] != 10 { pos = pos + 1; }
+        let end = pos;
+        if pos < st.ed.len && st.ed.buf[pos] == 10 { pos = pos + 1; }
+
+        if ln >= st.ed.scroll {
+            let row = ln - st.ed.scroll;
+            let ry = gy + 8 + row * lh;
+            if ln == cur_ln {
+                emit_rect(cmds, n, gx + 45, ry, ew - 47, lh, th.w2, 0, 0.0, 0.0);
+                // Crisp 2px cursor bar at approximate mono column (~7.8px per char at 13px).
+                let cx = gx + 54 + (cur_col * 78) / 10;
+                if cx < ex + ew - 8 {
+                    emit_rect(cmds, n, cx, ry + 2, 2, lh - 4, th.accent, 0, 0.0, 0.0);
+                }
+            }
+            var nbuf: u8[4] = ['0', '0', '0', '0'];
+            let n0 = fmt_u4(nbuf, ln + 1);
+            emit_text(cmds, n, gx + 2, ry, 36, lh, th.muted, 11, zar::TXT_MONO | zar::TXT_RIGHT, nbuf[n0..4]);
+
+            if end > start {
+                var disp_end = end;
+                if disp_end - start > 92 { disp_end = start + 92; }
+                let kind = editor::line_kind(st.ed.buf[0..st.ed.len], start, disp_end);
+                let col = if kind == 1 { th.muted } else if kind == 2 { th.focus } else { th.fg };
+                emit_text(cmds, n, gx + 54, ry, ew - 64, lh, col, 13, zar::TXT_MONO, st.ed.buf[start..disp_end]);
+            }
+        }
+        ln = ln + 1;
+        if pos >= st.ed.len && (st.ed.len == 0 || st.ed.buf[st.ed.len - 1] != 10) { break; }
+    }
+
+    // Bottom 26px status bar.
+    let sy = ey + eh - 26;
+    emit_rect(cmds, n, ex + 1, sy, ew - 2, 1, th.border, 0, 0.0, 0.0);
+    emit_rect(cmds, n, ex + 1, sy + 1, ew - 2, 24, th.w2, 0, 0.0, 0.0);
+    var lbuf: u8[4] = ['0', '0', '0', '0'];
+    let l0 = fmt_u4(lbuf, cur_ln + 1);
+    emit_text(cmds, n, ex + 14, sy + 1, 30, 24, th.muted, 11, zar::TXT_MONO, "Ln");
+    emit_text(cmds, n, ex + 36, sy + 1, 40, 24, th.fg, 11, zar::TXT_MONO, lbuf[l0..4]);
+    var cbuf: u8[4] = ['0', '0', '0', '0'];
+    let c0 = fmt_u4(cbuf, cur_col + 1);
+    emit_text(cmds, n, ex + 84, sy + 1, 36, 24, th.muted, 11, zar::TXT_MONO, "Col");
+    emit_text(cmds, n, ex + 112, sy + 1, 40, 24, th.fg, 11, zar::TXT_MONO, cbuf[c0..4]);
+    emit_text(cmds, n, ex + ew - 160, sy + 1, 146, 24, th.muted, 11, zar::TXT_MONO | zar::TXT_RIGHT, "UTF-8   IBM Plex Mono");
+}
+
 // Full-screen in-scene Lock Screen (Super+L).
 fn draw_lock(st: core::CoreState&, ow: i32, oh: i32, cmds: zar::Cmd[:], n: i32&) {
     let th = theme::get_theme(true);
@@ -378,6 +463,7 @@ fn build_scene(st: core::CoreState&, out_idx: i32, cmds: zar::Cmd[:]) -> i32 {
 
     // 3. Top 30px bar + in-scene overlays (launcher, settings, activity, toast, OSD).
     draw_bar(st, ow, cmds, n);
+    draw_editor(st, ow, oh, cmds, n);
     draw_launcher(st, ow, oh, cmds, n);
     draw_settings(st, ow, oh, cmds, n);
     draw_activity(st, ow, cmds, n);
