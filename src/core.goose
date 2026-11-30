@@ -8,6 +8,7 @@ namespace core;
 
 import src.zar;
 import src.theme;
+import src.anim;
 
 let MAX_WINS: i32        = 256;
 let MAX_OUTS: i32        = 8;
@@ -55,6 +56,7 @@ struct Win {
     saved: Rect, // Pre-maximize / pre-fullscreen geometry for clean restore.
     ws: u8,
     flags: u16,
+    open_ms: u32,
     title_len: u8,
     title: u8[96],
 }
@@ -96,6 +98,11 @@ struct CoreState {
     drag_orig: Rect,
     night: bool,
     running: bool,
+    reduce_motion: bool,
+    now_ms: u32,
+    ws_anim_ms: u32,
+    ws_anim_dir: i32,
+    launcher_anim_ms: u32,
     // In-scene bar status & launcher state.
     clock_hm: i32,
     mem_pct: i32,
@@ -173,6 +180,21 @@ fn launcher_nth_app(st: CoreState&, nth: i32) -> i32 {
         }
     }
     return -1;
+}
+
+// True only while an animation is actively in flight (0 wakeups when idle).
+fn any_anim_active(st: CoreState&) -> bool {
+    if st.reduce_motion { return false; }
+    if anim::is_active(st.now_ms, st.ws_anim_ms, anim::WS_SLIDE_MS, false) { return true; }
+    if st.launcher_open && anim::is_active(st.now_ms, st.launcher_anim_ms, anim::LAUNCH_MS, false) { return true; }
+    for i: i32 in 0..st.win_count {
+        let idx = st.win_order[i];
+        if idx >= 0 && (st.wins[idx].flags & FLAG_MAPPED) != 0 &&
+           anim::is_active(st.now_ms, st.wins[idx].open_ms, anim::WIN_OPEN_MS, false) {
+            return true;
+        }
+    }
+    return false;
 }
 
 fn core_init(st: CoreState&) {
@@ -338,6 +360,8 @@ fn snap_win(st: CoreState&, id: u32, right_half: bool) {
 // Switch active workspace (0..3) and focus its topmost window.
 fn switch_ws(st: CoreState&, ws: u8) {
     if ws >= WORKSPACE_COUNT || ws == st.cur_ws { return; }
+    st.ws_anim_dir = if ws > st.cur_ws { 1 } else { -1 };
+    st.ws_anim_ms = st.now_ms;
     st.cur_ws = ws;
     st.drag_mode = DRAG_NONE;
     focus_top_on_ws(st);
@@ -442,6 +466,7 @@ fn handle_ev(st: CoreState&, ev: zar::Ev) {
         st.wins[slot].saved = init_box;
         st.wins[slot].ws = st.cur_ws;
         st.wins[slot].flags = FLAG_MAPPED;
+        st.wins[slot].open_ms = st.now_ms;
         st.win_order[st.win_count] = slot;
         st.win_count = st.win_count + 1;
         push_action(st, ACT_FETCH_TITLE, ev.id, 0, 0, 0, 0);
@@ -548,6 +573,7 @@ fn handle_ev(st: CoreState&, ev: zar::Ev) {
         // Super+Space or Super+D toggles the launcher.
         if has_super && (sym == 32 || sym == 100 || sym == 68) {
             st.launcher_open = true;
+            st.launcher_anim_ms = st.now_ms;
             st.search_len = 0;
             st.launcher_sel = 0;
             damage_all(st);

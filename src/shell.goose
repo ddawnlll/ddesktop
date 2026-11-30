@@ -7,6 +7,7 @@ namespace shell;
 import src.zar;
 import src.theme;
 import src.core;
+import src.anim;
 
 let BAR_H: i32   = 30;
 let TITLE_H: i32 = 32;
@@ -39,6 +40,19 @@ fn emit_rect(cmds: zar::Cmd[:], n: i32&, x: i32, y: i32, w: i32, h: i32,
     n = n + 1;
 }
 
+fn emit_blur(cmds: zar::Cmd[:], n: i32&, x: i32, y: i32, w: i32, h: i32,
+             tint: u32, border: u32, radius: f32, bw: f32) {
+    if n >= cmds.len as i32 { return; }
+    cmds[n] = zar::Cmd {
+        kind: zar::CMD_BLUR_RECT, flags: 0, id: 0,
+        x: x, y: y, w: w, h: h,
+        color: tint, color2: border,
+        f0: radius, f1: bw, f2: 0.0, f3: 0.0,
+        i0: 0, i1: 0, i2: 0, i3: 0,
+    };
+    n = n + 1;
+}
+
 // Format two-digit decimal into dst[off..off+2].
 fn put_2d(dst: u8[:], off: i32, v: i32) {
     let clamped = if v < 0 { 0 } else if v > 99 { 99 } else { v };
@@ -50,8 +64,9 @@ fn put_2d(dst: u8[:], off: i32, v: i32) {
 fn draw_bar(st: core::CoreState&, ow: i32, cmds: zar::Cmd[:], n: i32&) {
     let th = theme::get_theme(st.night);
 
-    // Full-width bar background + crisp 1px bottom hairline.
-    emit_rect(cmds, n, 0, 0, ow, BAR_H, th.bar_tint, 0, 0.0, 0.0);
+    // Full-width frosted Kawase-blurred bar + crisp 1px bottom hairline.
+    let bar_tint: u32 = if st.night { 0x0C131CD4 } else { 0xF7FAFBD4 };
+    emit_blur(cmds, n, 0, 0, ow, BAR_H, bar_tint, 0, 0.0, 0.0);
     emit_rect(cmds, n, 0, BAR_H - 1, ow, 1, th.border, 0, 0.0, 0.0);
 
     // Left: `dd` launcher button (ink fill when launcher is open).
@@ -154,13 +169,15 @@ fn draw_launcher(st: core::CoreState&, ow: i32, oh: i32, cmds: zar::Cmd[:], n: i
     if !st.launcher_open { return; }
     let th = theme::get_theme(st.night);
 
+    let lt = anim::progress(st.now_ms, st.launcher_anim_ms, anim::LAUNCH_MS, st.reduce_motion);
     let lw: i32 = 420;
     let lh: i32 = 340;
     let lx = (ow - lw) / 2;
-    let ly = (oh - lh) / 2 - 20;
+    let ly = (oh - lh) / 2 - 20 + (((1.0 - lt) * 14.0) as i32);
 
-    // Defined-edge panel with 1px ink border.
-    emit_rect(cmds, n, lx, ly, lw, lh, th.surface, th.fg, 3.0, 1.5);
+    // Defined-edge frosted Kawase panel with 1px ink border.
+    let panel_tint: u32 = if st.night { 0x0C131CE2 } else { 0xF7FAFBE2 };
+    emit_blur(cmds, n, lx, ly, lw, lh, panel_tint, th.fg, 3.0, 1.5);
     emit_text(cmds, n, lx + 16, ly + 10, lw - 32, 22, th.muted, 12, zar::TXT_BOLD, "Applications");
 
     // Search input box.

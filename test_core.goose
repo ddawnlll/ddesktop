@@ -98,5 +98,16 @@ fn main() {
     core::handle_ev(st, zar::Ev { kind: zar::EV_BUTTON, sub: 1, id: 0, a: zar::BTN_LEFT, b: 1280 - 100, c: 12, d: 0, time_ms: 21, rsv: 0 });
     assert_eq(if st.night { 1 } else { 0 }, 1, "clicking Day/Night chip toggles night");
 
+    // v0.0.4 Animation tests: active during flight, settles to false, reduce_motion snaps immediately.
+    st.now_ms = 1000;
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 50, b: zar::MOD_SUPER, c: 3, d: 0, time_ms: 1000, rsv: 0 });
+    assert_eq(if core::any_anim_active(st) { 1 } else { 0 }, 1, "ws switch starts animation");
+    st.now_ms = 1250;
+    assert_eq(if core::any_anim_active(st) { 1 } else { 0 }, 0, "ws animation settles after 180ms");
+    st.now_ms = 2000;
+    st.reduce_motion = true;
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 49, b: zar::MOD_SUPER, c: 2, d: 0, time_ms: 2000, rsv: 0 });
+    assert_eq(if core::any_anim_active(st) { 1 } else { 0 }, 0, "reduce_motion skips animation");
+
     print("PASS: test_core (all assertions)");
 }

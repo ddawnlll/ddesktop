@@ -19,12 +19,21 @@
 #include <string.h>
 #include <wlr/render/gles2.h>
 
-static bool   g_gl_ready      = false;
-static GLuint g_prog_sounding = 0;
-static GLuint g_prog_rect     = 0;
-static GLuint g_prog_quad_2d  = 0;
-static GLuint g_prog_quad_ext = 0;
+static bool   g_gl_ready       = false;
+static GLuint g_prog_sounding  = 0;
+static GLuint g_prog_rect      = 0;
+static GLuint g_prog_quad_2d   = 0;
+static GLuint g_prog_quad_ext  = 0;
+static GLuint g_prog_kawase    = 0;
+static GLuint g_prog_blur_rect = 0;
 static char   g_shot_path[256] = {0};
+
+/* Cached 1/2-res 2-pass Kawase blurred wallpaper (rebuilt only on resize or day/night). */
+static GLuint  g_blur_fbo[2] = {0, 0};
+static GLuint  g_blur_tex[2] = {0, 0};
+static int32_t g_blur_w      = 0;
+static int32_t g_blur_h      = 0;
+static int     g_blur_night  = -1;
 
 static const float UNIT_QUAD[8] = { 0, 0,  1, 0,  0, 1,  1, 1 };
 static const float FULL_TRI[6]  = { -1, -1,  3, -1,  -1, 3 };
@@ -180,6 +189,53 @@ static const char *FS_QUAD_EXT =
     "    gl_FragColor = vec4(tex.rgb, tex.a * u_alpha * outer);\n"
     "}\n";
 
+/* 4-tap Kawase blur pass over a fullscreen texture. */
+static const char *FS_KAWASE =
+    "precision mediump float;\n"
+    "uniform sampler2D u_tex;\n"
+    "uniform vec2 u_texel;\n"
+    "uniform float u_off;\n"
+    "varying vec2 v_uv;\n"
+    "void main() {\n"
+    "    vec2 d = u_texel * u_off;\n"
+    "    vec4 s = texture2D(u_tex, v_uv + vec2(-d.x, -d.y));\n"
+    "    s += texture2D(u_tex, v_uv + vec2( d.x, -d.y));\n"
+    "    s += texture2D(u_tex, v_uv + vec2(-d.x,  d.y));\n"
+    "    s += texture2D(u_tex, v_uv + vec2( d.x,  d.y));\n"
+    "    gl_FragColor = s * 0.25;\n"
+    "}\n";
+
+/* Frosted Chart panel: samples pre-blurred wallpaper + blends tint + crisp SDF border. */
+static const char *FS_BLUR_RECT =
+    "precision mediump float;\n"
+    "uniform sampler2D u_blur;\n"
+    "uniform vec4  u_rect;\n"
+    "uniform vec2  u_res;\n"
+    "uniform vec2  u_size;\n"
+    "uniform vec4  u_fill;\n"
+    "uniform vec4  u_border;\n"
+    "uniform float u_radius;\n"
+    "uniform float u_bw;\n"
+    "varying vec2  v_local;\n"
+    "\n"
+    "float sd_round_box(vec2 p, vec2 half_size, float r) {\n"
+    "    vec2 q = abs(p) - half_size + r;\n"
+    "    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n"
+    "}\n"
+    "void main() {\n"
+    "    float d = sd_round_box(v_local - u_size * 0.5, u_size * 0.5, u_radius);\n"
+    "    float outer = 1.0 - smoothstep(-0.75, 0.75, d);\n"
+    "    if (outer <= 0.001) discard;\n"
+    "    vec2 suv = (u_rect.xy + v_local) / u_res;\n"
+    "    vec3 bg = texture2D(u_blur, suv).rgb;\n"
+    "    vec4 col = vec4(mix(bg, u_fill.rgb, u_fill.a), 1.0);\n"
+    "    if (u_bw > 0.0 && u_border.a > 0.0) {\n"
+    "        float inner = 1.0 - smoothstep(-0.75, 0.75, d + u_bw);\n"
+    "        col = mix(u_border, col, inner);\n"
+    "    }\n"
+    "    gl_FragColor = vec4(col.rgb, col.a * outer);\n"
+    "}\n";
+
 /* ---------------- Shader compilation & helpers ---------------- */
 
 static GLuint compile_shader(GLenum type, const char *src) {
@@ -225,15 +281,20 @@ static GLuint link_program(const char *vs_src, const char *fs_src) {
 
 static void init_gl_once(void) {
     if (g_gl_ready) return;
-    g_prog_sounding = link_program(VS_FULL, FS_SOUNDING);
-    g_prog_rect     = link_program(VS_QUAD, FS_RECT);
-    g_prog_quad_2d  = link_program(VS_QUAD, FS_QUAD_2D);
-    g_prog_quad_ext = link_program(VS_QUAD, FS_QUAD_EXT);
+    g_prog_sounding  = link_program(VS_FULL, FS_SOUNDING);
+    g_prog_rect      = link_program(VS_QUAD, FS_RECT);
+    g_prog_quad_2d   = link_program(VS_QUAD, FS_QUAD_2D);
+    g_prog_quad_ext  = link_program(VS_QUAD, FS_QUAD_EXT);
+    g_prog_kawase    = link_program(VS_FULL, FS_KAWASE);
+    g_prog_blur_rect = link_program(VS_QUAD, FS_BLUR_RECT);
     g_gl_ready = true;
 }
 
 void dd_gfx_shutdown(void) {
     g_gl_ready = false;
+    g_blur_w = 0;
+    g_blur_h = 0;
+    g_blur_night = -1;
 }
 
 void dd_gfx_request_screenshot(const char *path) {
@@ -297,6 +358,89 @@ static void draw_rect(int32_t out_w, int32_t out_h,
     glUniform4fv(glGetUniformLocation(g_prog_rect, "u_border"), 1, bc);
     glUniform1f(glGetUniformLocation(g_prog_rect, "u_radius"), radius);
     glUniform1f(glGetUniformLocation(g_prog_rect, "u_bw"), bw);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, UNIT_QUAD);
+    glEnableVertexAttribArray(0);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
+/* Rebuild 1/2-res 2-pass Kawase blurred wallpaper only when size or Day/Night changes. */
+static void ensure_blur_cache(int32_t out_w, int32_t out_h, int night) {
+    int32_t bw = out_w / 2;
+    int32_t bh = out_h / 2;
+    if (bw < 16 || bh < 16) return;
+    if (g_blur_w == bw && g_blur_h == bh && g_blur_night == night && g_blur_tex[0]) return;
+
+    GLint prev_fbo = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prev_fbo);
+
+    if (!g_blur_fbo[0]) {
+        glGenFramebuffers(2, g_blur_fbo);
+        glGenTextures(2, g_blur_tex);
+    }
+    for (int i = 0; i < 2; i++) {
+        glBindTexture(GL_TEXTURE_2D, g_blur_tex[i]);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, bw, bh, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glBindFramebuffer(GL_FRAMEBUFFER, g_blur_fbo[i]);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_blur_tex[i], 0);
+    }
+
+    glViewport(0, 0, bw, bh);
+    glBindFramebuffer(GL_FRAMEBUFFER, g_blur_fbo[0]);
+    draw_sounding(bw, bh, night, 0.0f);
+
+    glDisable(GL_BLEND);
+    glUseProgram(g_prog_kawase);
+    glActiveTexture(GL_TEXTURE0);
+    glUniform1i(glGetUniformLocation(g_prog_kawase, "u_tex"), 0);
+    glUniform2f(glGetUniformLocation(g_prog_kawase, "u_texel"), 1.0f / (float)bw, 1.0f / (float)bh);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, FULL_TRI);
+    glEnableVertexAttribArray(0);
+
+    glBindFramebuffer(GL_FRAMEBUFFER, g_blur_fbo[1]);
+    glBindTexture(GL_TEXTURE_2D, g_blur_tex[0]);
+    glUniform1f(glGetUniformLocation(g_prog_kawase, "u_off"), 1.5f);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+
+    glBindFramebuffer(GL_FRAMEBUFFER, g_blur_fbo[0]);
+    glBindTexture(GL_TEXTURE_2D, g_blur_tex[1]);
+    glUniform1f(glGetUniformLocation(g_prog_kawase, "u_off"), 2.5f);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+
+    glEnable(GL_BLEND);
+    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prev_fbo);
+    glViewport(0, 0, out_w, out_h);
+
+    g_blur_w = bw;
+    g_blur_h = bh;
+    g_blur_night = night;
+}
+
+static void draw_blur_rect(int32_t out_w, int32_t out_h,
+                           float x, float y, float w, float h,
+                           uint32_t fill, uint32_t border, float radius, float bw) {
+    if (!g_blur_tex[0] || !g_prog_blur_rect) {
+        draw_rect(out_w, out_h, x, y, w, h, fill, border, radius, bw);
+        return;
+    }
+    float fc[4], bc[4];
+    rgba_to_f4(fill, fc);
+    rgba_to_f4(border, bc);
+
+    glUseProgram(g_prog_blur_rect);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, g_blur_tex[0]);
+    glUniform1i(glGetUniformLocation(g_prog_blur_rect, "u_blur"), 0);
+    glUniform4f(glGetUniformLocation(g_prog_blur_rect, "u_rect"), x, y, w, h);
+    glUniform2f(glGetUniformLocation(g_prog_blur_rect, "u_res"), (float)out_w, (float)out_h);
+    glUniform2f(glGetUniformLocation(g_prog_blur_rect, "u_size"), w, h);
+    glUniform4fv(glGetUniformLocation(g_prog_blur_rect, "u_fill"), 1, fc);
+    glUniform4fv(glGetUniformLocation(g_prog_blur_rect, "u_border"), 1, bc);
+    glUniform1f(glGetUniformLocation(g_prog_blur_rect, "u_radius"), radius);
+    glUniform1f(glGetUniformLocation(g_prog_blur_rect, "u_bw"), bw);
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, UNIT_QUAD);
     glEnableVertexAttribArray(0);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -374,7 +518,7 @@ static void render_pixman(struct wlr_render_pass *pass, int32_t out_w, int32_t o
                 .box = { 0, 0, out_w, out_h },
                 .color = { bg[0], bg[1], bg[2], 1.0f },
             });
-        } else if (c->kind == DD_CMD_RECT) {
+        } else if (c->kind == DD_CMD_RECT || c->kind == DD_CMD_BLUR_RECT) {
             float col[4];
             rgba_to_f4(c->color, col);
             wlr_render_pass_add_rect(pass, &(struct wlr_render_rect_options){
@@ -421,12 +565,18 @@ void dd_gfx_render(
         const dd_cmd_t *c = &cmds[i];
         switch (c->kind) {
         case DD_CMD_SOUNDING:
+            ensure_blur_cache(out_w, out_h, c->i0);
             draw_sounding(out_w, out_h, c->i0, c->f0);
             break;
         case DD_CMD_RECT:
             draw_rect(out_w, out_h,
                       c->x * scale, c->y * scale, c->w * scale, c->h * scale,
                       c->color, c->color2, c->f0 * scale, c->f1 * scale);
+            break;
+        case DD_CMD_BLUR_RECT:
+            draw_blur_rect(out_w, out_h,
+                           c->x * scale, c->y * scale, c->w * scale, c->h * scale,
+                           c->color, c->color2, c->f0 * scale, c->f1 * scale);
             break;
         case DD_CMD_QUAD:
             if (get_win_tex) {

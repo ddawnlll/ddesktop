@@ -86,3 +86,16 @@ Binary size: **80 KiB** stripped (`make release`).
 Visual verification:
 - `screenshots/v0.0.3-day-shell.png`: Day Chart theme, 30px top bar (`dd`, 4 workspace sounding ticks, title, `Mem %`, Day/Night toggle, `HH:MM`), 32px server-side title bar (`-`, `[]`, `x`), live `foot`.
 - `screenshots/v0.0.3-night-launcher.png`: ECDIS Night Sounding chart + centered single-column Applications launcher with live filtering.
+
+---
+
+## v0.0.4: Motion & Polish (Ease-Out Animations + Pre-Blurred Kawase Panels) (2026-12-01)
+
+Binary size: **80 KiB** stripped (`make release`).
+
+| Configuration | RSS (MiB) | PSS (MiB) | Private Dirty (MiB) | RssShmem (MiB) | Threads | `ldd` libs | Gate Status |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `headless`, `pixman`, 0 clients | 15.16 | 7.29 | 5.21 | 3.52 (headless shm swapchain) | 1 | 54 | **PASS** (0 idle wakeups when settled) |
+
+Visual verification:
+- `screenshots/v0.0.4-day-blur-launcher.png`: 1/2-res 2-pass Kawase pre-blurred Sounding wallpaper behind the 30px top bar and centered launcher, zero per-frame blur cost (rebuilt only on resize or Day/Night switch).

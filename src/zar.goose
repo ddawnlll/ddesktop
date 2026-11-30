@@ -44,11 +44,12 @@ let KEY_Super_L: i32   = 0xFFEB;
 let KEY_Super_R: i32   = 0xFFEC;
 
 // Draw command kinds emitted by Goose for C to render.
-let CMD_SOUNDING: u16 = 1;
-let CMD_RECT: u16     = 2;
-let CMD_QUAD: u16     = 3;
-let CMD_TEXT: u16     = 4;
-let CMD_CURSOR: u16   = 9;
+let CMD_SOUNDING: u16  = 1;
+let CMD_RECT: u16      = 2;
+let CMD_QUAD: u16      = 3;
+let CMD_TEXT: u16      = 4;
+let CMD_BLUR_RECT: u16 = 5;
+let CMD_CURSOR: u16    = 9;
 
 // Text style flags (passed in Cmd.i3).
 let TXT_MONO: i32   = 1;

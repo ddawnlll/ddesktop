@@ -4,7 +4,7 @@ import src.zar;
 import src.core;
 import src.shell;
 
-let VERSION = "0.0.3";
+let VERSION = "0.0.4";
 
 // Execute deferred C side-effects produced by pure core::handle_ev().
 fn run_actions(st: core::CoreState&) {
@@ -95,13 +95,20 @@ fn main() {
     var cmds = default<zar::Cmd[1024]>();
 
     while st.running {
-        // Wake only at the minute boundary when idle (zero unnecessary wakeups).
-        let timeout: i32 = if (shot_path.len > 0 && !shot_taken) || quit_ms > 0 {
+        // Tick at 60Hz only while an animation is active; otherwise sleep until the next minute.
+        let animating = core::any_anim_active(st);
+        let timeout: i32 = if animating {
+            16
+        } else if (shot_path.len > 0 && !shot_taken) || quit_ms > 0 {
             50
         } else {
             zar::dd_ms_to_next_min()
         };
         zar::dd_wait(timeout);
+
+        let now = zar::dd_now_ms();
+        st.now_ms = now;
+        if core::any_anim_active(st) { core::damage_all(st); }
 
         let cur_hm = zar::dd_clock_hm();
         if cur_hm != st.clock_hm {
@@ -110,7 +117,6 @@ fn main() {
             core::damage_all(st);
         }
 
-        let now = zar::dd_now_ms();
         if shot_path.len > 0 && !shot_taken && (now - start_ms) >= 900 {
             shot_taken = true;
             zar::dd_screenshot(shot_path);

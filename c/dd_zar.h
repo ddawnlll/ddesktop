@@ -90,11 +90,12 @@ enum {
 
 /* Draw command kinds (Goose -> C). */
 enum {
-    DD_CMD_SOUNDING = 1, /* procedural nautical-chart wallpaper */
-    DD_CMD_RECT     = 2, /* SDF rounded rectangle with optional border */
-    DD_CMD_QUAD     = 3, /* client Wayland surface texture */
-    DD_CMD_TEXT     = 4, /* FreeType glyph run from per-frame text arena */
-    DD_CMD_CURSOR   = 9, /* procedural software cursor */
+    DD_CMD_SOUNDING  = 1, /* procedural nautical-chart wallpaper */
+    DD_CMD_RECT      = 2, /* SDF rounded rectangle with optional border */
+    DD_CMD_QUAD      = 3, /* client Wayland surface texture */
+    DD_CMD_TEXT      = 4, /* FreeType glyph run from per-frame text arena */
+    DD_CMD_BLUR_RECT = 5, /* frosted panel over pre-blurred Sounding wallpaper */
+    DD_CMD_CURSOR    = 9, /* procedural software cursor */
 };
 
 /* Text style flags (passed in dd_cmd_t.i3). */
