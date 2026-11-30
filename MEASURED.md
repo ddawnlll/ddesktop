@@ -113,3 +113,15 @@ Binary size: **89 KiB** stripped (`make release`).
 Visual verification:
 - `screenshots/v0.0.5-settings-notif.png`: Frosted in-scene Settings (`~/.config/ddesktop/rc`) + top-right notification toast with chart-magenta accent bar.
 - `screenshots/v0.0.5-lock.png`: Full-screen Night ECDIS Lock Screen with tabular IBM Plex Mono clock.
+
+---
+
+## v0.0.6: Outputs & Scale (Fractional Scale, Viewporter, Presentation, Direct Scanout, VRR) (2026-12-01)
+
+Binary size: **97 KiB** stripped (`make release`).
+
+| Configuration | RSS (MiB) | PSS (MiB) | Private Dirty (MiB) | RssShmem (MiB) | Threads | `ldd` libs | Gate Status |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `headless`, `pixman`, 1 output | 15.27 | 7.30 | 5.23 | 3.52 (headless shm swapchain) | 1 | 54 | **PASS** (3.78 MiB excl. shm) |
+
+Added: `wp_fractional_scale_manager_v1`, `wp_viewporter`, `wp_presentation`, live `dd_output_set_scale()` (100% / 125% / 150%), zero-copy fullscreen direct scanout fast path, Adaptive Sync (VRR) toggle, and multi-output support (`WLR_HEADLESS_OUTPUTS=2`).

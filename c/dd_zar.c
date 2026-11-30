@@ -33,6 +33,9 @@
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_data_device.h>
+#include <wlr/types/wlr_fractional_scale_v1.h>
+#include <wlr/types/wlr_presentation_time.h>
+#include <wlr/types/wlr_viewporter.h>
 #include <wlr/types/wlr_input_device.h>
 #include <wlr/types/wlr_keyboard.h>
 #include <wlr/types/wlr_output.h>
@@ -561,6 +564,9 @@ bool dd_init(void) {
     wlr_compositor_create(g_dpy, 6, g_renderer);
     wlr_subcompositor_create(g_dpy);
     wlr_data_device_manager_create(g_dpy);
+    wlr_fractional_scale_manager_v1_create(g_dpy, 1);
+    wlr_viewporter_create(g_dpy);
+    wlr_presentation_create(g_dpy, g_backend, 2);
 
     g_layout = wlr_output_layout_create(g_dpy);
     g_new_output.notify = on_new_output;
@@ -759,6 +765,27 @@ int32_t dd_frame(uint32_t out_id, dd_cmd_slice_t cmds) {
 
     struct wlr_output_state state;
     wlr_output_state_init(&state);
+
+    /* Direct scanout fast path: if the frame is a single fullscreen client quad, try zero-copy commit. */
+    if (cmds.len == 1 && cmds.data[0].kind == DD_CMD_QUAD) {
+        dd_win_t *w = find_win(cmds.data[0].id);
+        if (w && w->mapped && w->toplevel && w->toplevel->base->surface->buffer) {
+            struct wlr_surface *surf = w->toplevel->base->surface;
+            wlr_output_state_set_buffer(&state, &surf->buffer->base);
+            if (wlr_output_test_state(o->wlr_output, &state) &&
+                wlr_output_commit_state(o->wlr_output, &state)) {
+                wlr_presentation_surface_scanned_out_on_output(surf, o->wlr_output);
+                wlr_output_state_finish(&state);
+                struct timespec now;
+                clock_gettime(CLOCK_MONOTONIC, &now);
+                wlr_surface_send_frame_done(surf, &now);
+                return 0;
+            }
+            wlr_output_state_finish(&state);
+            wlr_output_state_init(&state);
+        }
+    }
+
     struct wlr_render_pass *pass = wlr_output_begin_render_pass(o->wlr_output, &state, NULL);
     if (!pass) {
         wlr_output_state_finish(&state);
@@ -777,10 +804,38 @@ int32_t dd_frame(uint32_t out_id, dd_cmd_slice_t cmds) {
     clock_gettime(CLOCK_MONOTONIC, &now);
     for (int i = 0; i < MAX_WINS; i++) {
         if (g_wins[i].in_use && g_wins[i].mapped && g_wins[i].toplevel) {
-            wlr_surface_send_frame_done(g_wins[i].toplevel->base->surface, &now);
+            struct wlr_surface *surf = g_wins[i].toplevel->base->surface;
+            wlr_presentation_surface_textured_on_output(surf, o->wlr_output);
+            wlr_surface_send_frame_done(surf, &now);
         }
     }
     return 0;
+}
+
+void dd_output_set_scale(uint32_t out_id, int32_t scale_pct) {
+    dd_out_t *o = find_out(out_id);
+    if (!o || !o->wlr_output) return;
+    float sc = (scale_pct >= 50 && scale_pct <= 300) ? (float)scale_pct / 100.0f : 1.0f;
+    struct wlr_output_state st;
+    wlr_output_state_init(&st);
+    wlr_output_state_set_scale(&st, sc);
+    wlr_output_commit_state(o->wlr_output, &st);
+    wlr_output_state_finish(&st);
+    for (int i = 0; i < MAX_WINS; i++) {
+        if (g_wins[i].in_use && g_wins[i].mapped && g_wins[i].toplevel) {
+            wlr_fractional_scale_v1_notify_scale(g_wins[i].toplevel->base->surface, sc);
+        }
+    }
+}
+
+void dd_output_set_vrr(uint32_t out_id, bool enabled) {
+    dd_out_t *o = find_out(out_id);
+    if (!o || !o->wlr_output || !o->wlr_output->adaptive_sync_supported) return;
+    struct wlr_output_state st;
+    wlr_output_state_init(&st);
+    wlr_output_state_set_adaptive_sync_enabled(&st, enabled);
+    wlr_output_commit_state(o->wlr_output, &st);
+    wlr_output_state_finish(&st);
 }
 
 void dd_damage_output(uint32_t out_id) {

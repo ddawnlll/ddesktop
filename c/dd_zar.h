@@ -141,5 +141,7 @@ int32_t  dd_mem_pct(void);
 int32_t  dd_proc_rss_kib(void);
 int32_t  dd_cfg_load(void);
 void     dd_cfg_save(int32_t packed);
+void     dd_output_set_scale(uint32_t out_id, int32_t scale_pct);
+void     dd_output_set_vrr(uint32_t out_id, bool enabled);
 
 #endif

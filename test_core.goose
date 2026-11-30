@@ -131,5 +131,14 @@ fn main() {
     core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 110, b: zar::MOD_SUPER, c: 49, d: 0, time_ms: 2300, rsv: 0 });
     assert_eq(if st.notif_active { 1 } else { 0 }, 1, "Super+N shows notification");
 
+    // v0.0.6 Outputs & Scale tests: multi-output add + fractional scale 125% action emission.
+    core::handle_ev(st, zar::Ev { kind: zar::EV_OUTPUT_ADD, sub: 0, id: 2, a: 1920, b: 1080, c: 125, d: 144000, time_ms: 2400, rsv: 0 });
+    assert_eq(st.out_count, 2, "second output registered");
+    st.action_count = 0;
+    core::toggle_setting(st, 2);
+    assert_eq(st.scale_pct, 125, "scale cycles 100 -> 125");
+    assert_eq(st.actions[0].kind, core::ACT_SET_SCALE, "scale change emits ACT_SET_SCALE for output 1");
+    assert_eq(st.actions[1].kind, core::ACT_SET_SCALE, "scale change emits ACT_SET_SCALE for output 2");
+
     print("PASS: test_core (all assertions)");
 }

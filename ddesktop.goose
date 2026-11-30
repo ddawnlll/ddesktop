@@ -4,7 +4,7 @@ import src.zar;
 import src.core;
 import src.shell;
 
-let VERSION = "0.0.5";
+let VERSION = "0.0.6";
 
 // Execute deferred C side-effects produced by pure core::handle_ev().
 fn run_actions(st: core::CoreState&) {
@@ -40,6 +40,8 @@ fn run_actions(st: core::CoreState&) {
             zar::dd_spawn(core::app_cmd(a.a));
         } else if a.kind == core::ACT_SAVE_CFG {
             zar::dd_cfg_save(a.a);
+        } else if a.kind == core::ACT_SET_SCALE {
+            zar::dd_output_set_scale(a.id, a.a);
         }
     }
     st.action_count = 0;

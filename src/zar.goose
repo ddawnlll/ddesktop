@@ -122,3 +122,5 @@ extern fn dd_mem_pct() -> i32;
 extern fn dd_proc_rss_kib() -> i32;
 extern fn dd_cfg_load() -> i32;
 extern fn dd_cfg_save(packed: i32);
+extern fn dd_output_set_scale(out_id: u32, scale_pct: i32);
+extern fn dd_output_set_vrr(out_id: u32, enabled: bool);

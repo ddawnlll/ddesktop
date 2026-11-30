@@ -78,11 +78,11 @@ fn draw_bar(st: core::CoreState&, ow: i32, cmds: zar::Cmd[:], n: i32&) {
     // 4 workspace sounding ticks: solid ink = active, hollow = occupied, faint = empty.
     for ws: i32 in 0..core::WORKSPACE_COUNT {
         let tx = 50 + ws * 22;
-        let active = (st.cur_ws as i32) == ws;
+        let active = st.cur_ws == ws;
         var has_win = false;
         for i: i32 in 0..st.win_count {
             let idx = st.win_order[i];
-            if idx >= 0 && (st.wins[idx].flags & core::FLAG_MAPPED) != 0 && (st.wins[idx].ws as i32) == ws {
+            if idx >= 0 && (st.wins[idx].flags & core::FLAG_MAPPED) != 0 && st.wins[idx].ws == ws {
                 has_win = true;
                 break;
             }

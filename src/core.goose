@@ -42,6 +42,7 @@ let ACT_PTR_CLEAR: i32   = 10;
 let ACT_FETCH_TITLE: i32 = 11;
 let ACT_SPAWN_APP: i32   = 12;
 let ACT_SAVE_CFG: i32    = 13;
+let ACT_SET_SCALE: i32   = 14;
 
 struct Rect {
     x: i32,
@@ -157,6 +158,9 @@ fn toggle_setting(st: CoreState&, row: i32) {
         st.reduce_motion = !st.reduce_motion;
     } else if row == 2 {
         st.scale_pct = if st.scale_pct == 100 { 125 } else if st.scale_pct == 125 { 150 } else { 100 };
+        for i: i32 in 0..st.out_count {
+            push_action(st, ACT_SET_SCALE, st.outs[i].id, st.scale_pct, 0, 0, 0);
+        }
     } else if row == 3 {
         st.dnd = !st.dnd;
     }
