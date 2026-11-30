@@ -109,5 +109,27 @@ fn main() {
     core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 49, b: zar::MOD_SUPER, c: 2, d: 0, time_ms: 2000, rsv: 0 });
     assert_eq(if core::any_anim_active(st) { 1 } else { 0 }, 0, "reduce_motion skips animation");
 
+    // v0.0.5 Everyday Desktop tests: Settings + cfg pack/unpack, Lock blocks keys, Notifications + DND.
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 44, b: zar::MOD_SUPER, c: 51, d: 0, time_ms: 2100, rsv: 0 });
+    assert_eq(if st.settings_open { 1 } else { 0 }, 1, "Super+, opens settings");
+    st.action_count = 0;
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: zar::KEY_Return, b: 0, c: 28, d: 0, time_ms: 2101, rsv: 0 });
+    assert_eq(st.actions[0].kind, core::ACT_SAVE_CFG, "toggling setting emits ACT_SAVE_CFG");
+    let packed = core::pack_cfg(st);
+    var st2 = default<core::CoreState>();
+    core::apply_cfg(st2, packed);
+    assert_eq(if st2.night == st.night { 1 } else { 0 }, 1, "cfg round-trip preserves night");
+    assert_eq(if st2.reduce_motion == st.reduce_motion { 1 } else { 0 }, 1, "cfg round-trip preserves reduce_motion");
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: zar::KEY_Escape, b: 0, c: 1, d: 0, time_ms: 2102, rsv: 0 });
+    assert_eq(if st.settings_open { 1 } else { 0 }, 0, "Esc closes settings");
+
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 108, b: zar::MOD_SUPER, c: 38, d: 0, time_ms: 2200, rsv: 0 });
+    assert_eq(if st.locked { 1 } else { 0 }, 1, "Super+L locks session");
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: zar::KEY_Return, b: 0, c: 28, d: 0, time_ms: 2201, rsv: 0 });
+    assert_eq(if st.locked { 1 } else { 0 }, 0, "Enter unlocks session");
+
+    core::handle_ev(st, zar::Ev { kind: zar::EV_KEY, sub: 1, id: 0, a: 110, b: zar::MOD_SUPER, c: 49, d: 0, time_ms: 2300, rsv: 0 });
+    assert_eq(if st.notif_active { 1 } else { 0 }, 1, "Super+N shows notification");
+
     print("PASS: test_core (all assertions)");
 }

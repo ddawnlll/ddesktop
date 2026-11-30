@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -840,4 +841,61 @@ int32_t dd_mem_pct(void) {
     }
     fclose(f);
     return total > 0 ? (int32_t)(((total - avail) * 100) / total) : 0;
+}
+
+int32_t dd_proc_rss_kib(void) {
+    FILE *f = fopen("/proc/self/statm", "r");
+    if (!f) return 0;
+    long size = 0, resident = 0;
+    if (fscanf(f, "%ld %ld", &size, &resident) != 2) resident = 0;
+    fclose(f);
+    long pg = sysconf(_SC_PAGESIZE);
+    return (int32_t)((resident * (pg > 0 ? pg : 4096)) / 1024);
+}
+
+static void cfg_path(char *out, size_t n) {
+    const char *home = getenv("HOME");
+    if (!home) home = "/tmp";
+    snprintf(out, n, "%s/.config/ddesktop/rc", home);
+}
+
+/* Packed config: bit0=night, bit1=reduce_motion, bit2=dnd, bits 8..15=scale_pct. */
+int32_t dd_cfg_load(void) {
+    int night = 0, reduce = 0, dnd = 0, scale = 100;
+    char path[256];
+    cfg_path(path, sizeof(path));
+    FILE *f = fopen(path, "r");
+    if (f) {
+        char line[128];
+        while (fgets(line, sizeof(line), f)) {
+            if (strncmp(line, "night=", 6) == 0)               night  = atoi(line + 6) != 0;
+            else if (strncmp(line, "reduce_motion=", 14) == 0) reduce = atoi(line + 14) != 0;
+            else if (strncmp(line, "dnd=", 4) == 0)            dnd    = atoi(line + 4) != 0;
+            else if (strncmp(line, "scale=", 6) == 0) {
+                int s = atoi(line + 6);
+                if (s == 100 || s == 125 || s == 150) scale = s;
+            }
+        }
+        fclose(f);
+    }
+    return (night ? 1 : 0) | (reduce ? 2 : 0) | (dnd ? 4 : 0) | ((scale & 0xFF) << 8);
+}
+
+void dd_cfg_save(int32_t packed) {
+    const char *home = getenv("HOME");
+    if (!home) return;
+    char dir[256], path[256];
+    snprintf(dir, sizeof(dir), "%s/.config", home);
+    mkdir(dir, 0755);
+    snprintf(dir, sizeof(dir), "%s/.config/ddesktop", home);
+    mkdir(dir, 0755);
+    snprintf(path, sizeof(path), "%s/.config/ddesktop/rc", home);
+
+    FILE *f = fopen(path, "w");
+    if (!f) return;
+    int scale = (packed >> 8) & 0xFF;
+    if (scale != 100 && scale != 125 && scale != 150) scale = 100;
+    fprintf(f, "night=%d\nreduce_motion=%d\ndnd=%d\nscale=%d\n",
+            (packed & 1) ? 1 : 0, (packed & 2) ? 1 : 0, (packed & 4) ? 1 : 0, scale);
+    fclose(f);
 }

@@ -211,6 +211,125 @@ fn draw_launcher(st: core::CoreState&, ow: i32, oh: i32, cmds: zar::Cmd[:], n: i
     }
 }
 
+// Format a small positive integer (0..9999) into dst[off..off+4] and return start offset.
+fn fmt_u4(dst: u8[:], v: i32) -> i32 {
+    var x = if v < 0 { 0 } else if v > 9999 { 9999 } else { v };
+    dst[3] = (48 + (x % 10)) as u8; x = x / 10;
+    dst[2] = (48 + (x % 10)) as u8; x = x / 10;
+    dst[1] = (48 + (x % 10)) as u8; x = x / 10;
+    dst[0] = (48 + (x % 10)) as u8;
+    if v >= 1000 { return 0; }
+    if v >= 100  { return 1; }
+    if v >= 10   { return 2; }
+    return 3;
+}
+
+// In-scene Settings panel (Super+,) backed by ~/.config/ddesktop/rc.
+fn draw_settings(st: core::CoreState&, ow: i32, oh: i32, cmds: zar::Cmd[:], n: i32&) {
+    if !st.settings_open { return; }
+    let th = theme::get_theme(st.night);
+    let sw: i32 = 440;
+    let sh: i32 = 240;
+    let sx = (ow - sw) / 2;
+    let sy = (oh - sh) / 2 - 20;
+    let tint: u32 = if st.night { 0x0C131CE6 } else { 0xF7FAFBE6 };
+    emit_blur(cmds, n, sx, sy, sw, sh, tint, th.fg, 3.0, 1.5);
+    emit_text(cmds, n, sx + 18, sy + 12, sw - 36, 22, th.muted, 12, zar::TXT_BOLD, "Settings  (~/.config/ddesktop/rc)");
+    emit_rect(cmds, n, sx + 1, sy + 40, sw - 2, 1, th.border, 0, 0.0, 0.0);
+
+    for r: i32 in 0..4 {
+        let ry = sy + 52 + r * 40;
+        let sel = r == st.settings_sel;
+        if sel { emit_rect(cmds, n, sx + 12, ry, sw - 24, 34, th.fg, 0, 3.0, 0.0); }
+        let fg = if sel { th.surface } else { th.fg };
+        let vf = if sel { th.w1 } else { th.muted };
+        let lbl = if r == 0 { "Chart Theme" } else if r == 1 { "Reduce Motion" } else if r == 2 { "Display Scale" } else { "Do Not Disturb" };
+        let val = if r == 0 { (if st.night { "Night" } else { "Day" }) }
+                  else if r == 1 { (if st.reduce_motion { "On" } else { "Off" }) }
+                  else if r == 2 { (if st.scale_pct == 150 { "150%" } else if st.scale_pct == 125 { "125%" } else { "100%" }) }
+                  else { (if st.dnd { "On" } else { "Off" }) };
+        emit_text(cmds, n, sx + 24, ry, 220, 34, fg, 13, 0, lbl);
+        emit_text(cmds, n, sx + 240, ry, sw - 264, 34, vf, 12, zar::TXT_MONO | zar::TXT_RIGHT, val);
+    }
+    emit_text(cmds, n, sx + 18, sy + sh - 24, sw - 36, 18, th.muted, 11, zar::TXT_MONO, "Up/Down select  Enter toggle  Esc close");
+}
+
+// In-scene Activity Monitor panel (Super+Shift+M or click Mem % in bar).
+fn draw_activity(st: core::CoreState&, ow: i32, cmds: zar::Cmd[:], n: i32&) {
+    if !st.activity_open { return; }
+    let th = theme::get_theme(st.night);
+    let aw: i32 = 260;
+    let ah: i32 = 132;
+    let ax = ow - aw - 12;
+    let ay = BAR_H + 10;
+    let tint: u32 = if st.night { 0x0C131CE4 } else { 0xF7FAFBE4 };
+    emit_blur(cmds, n, ax, ay, aw, ah, tint, th.fg, 3.0, 1.5);
+    emit_text(cmds, n, ax + 14, ay + 10, aw - 28, 20, th.muted, 12, zar::TXT_BOLD, "Activity");
+    emit_rect(cmds, n, ax + 1, ay + 34, aw - 2, 1, th.border, 0, 0.0, 0.0);
+
+    var rbuf: u8[4] = ['0', '0', '0', '0'];
+    let rmb = (st.self_rss_kib + 512) / 1024;
+    let r0 = fmt_u4(rbuf, rmb);
+    emit_text(cmds, n, ax + 14, ay + 42, 140, 24, th.fg, 12, 0, "ddesktop RSS (MiB)");
+    emit_text(cmds, n, ax + 160, ay + 42, 86, 24, th.fg, 12, zar::TXT_MONO | zar::TXT_RIGHT, rbuf[r0..4]);
+
+    var wbuf: u8[4] = ['0', '0', '0', '0'];
+    let w0 = fmt_u4(wbuf, st.win_count);
+    emit_text(cmds, n, ax + 14, ay + 68, 140, 24, th.fg, 12, 0, "Mapped windows");
+    emit_text(cmds, n, ax + 160, ay + 68, 86, 24, th.fg, 12, zar::TXT_MONO | zar::TXT_RIGHT, wbuf[w0..4]);
+
+    var mbuf: u8[4] = ['0', '0', '0', '0'];
+    let m0 = fmt_u4(mbuf, st.mem_pct);
+    emit_text(cmds, n, ax + 14, ay + 94, 140, 24, th.fg, 12, 0, "System memory (%)");
+    emit_text(cmds, n, ax + 160, ay + 94, 86, 24, th.fg, 12, zar::TXT_MONO | zar::TXT_RIGHT, mbuf[m0..4]);
+}
+
+// Top-right frosted notification toast.
+fn draw_notif(st: core::CoreState&, ow: i32, cmds: zar::Cmd[:], n: i32&) {
+    if !st.notif_active || st.dnd { return; }
+    let th = theme::get_theme(st.night);
+    let nw: i32 = 310;
+    let nh: i32 = 64;
+    let nx = ow - nw - 12;
+    let ny = BAR_H + 10;
+    let tint: u32 = if st.night { 0x0C131CE6 } else { 0xF7FAFBE6 };
+    emit_blur(cmds, n, nx, ny, nw, nh, tint, th.fg, 3.0, 1.5);
+    emit_rect(cmds, n, nx, ny, 4, nh, th.accent, 0, 2.0, 0.0);
+    emit_text(cmds, n, nx + 14, ny + 10, nw - 24, 20, th.fg, 13, zar::TXT_BOLD, "ddesktop");
+    emit_text(cmds, n, nx + 14, ny + 32, nw - 24, 22, th.muted, 12, 0, "In-scene notification ready (Super+N)");
+}
+
+// Bottom-center frosted OSD pill.
+fn draw_osd(st: core::CoreState&, ow: i32, oh: i32, cmds: zar::Cmd[:], n: i32&) {
+    if st.osd_expire_ms == 0 || st.now_ms >= st.osd_expire_ms { return; }
+    let th = theme::get_theme(st.night);
+    let pw: i32 = 180;
+    let ph: i32 = 32;
+    let px = (ow - pw) / 2;
+    let py = oh - 64;
+    let tint: u32 = if st.night { 0x0C131CE4 } else { 0xF7FAFBE4 };
+    emit_blur(cmds, n, px, py, pw, ph, tint, th.fg, 3.0, 1.5);
+    let msg = if st.osd_val != 0 { "Theme: Night" } else { "Theme: Day" };
+    emit_text(cmds, n, px, py, pw, ph, th.fg, 12, zar::TXT_MONO | zar::TXT_CENTER, msg);
+}
+
+// Full-screen in-scene Lock Screen (Super+L).
+fn draw_lock(st: core::CoreState&, ow: i32, oh: i32, cmds: zar::Cmd[:], n: i32&) {
+    let th = theme::get_theme(true);
+    let lw: i32 = 300;
+    let lh: i32 = 136;
+    let lx = (ow - lw) / 2;
+    let ly = (oh - lh) / 2;
+    emit_blur(cmds, n, lx, ly, lw, lh, 0x0C131CE6, th.fg, 4.0, 1.5);
+
+    var clk: u8[5] = ['0', '0', ':', '0', '0'];
+    put_2d(clk, 0, st.clock_hm / 100);
+    put_2d(clk, 3, st.clock_hm % 100);
+    emit_text(cmds, n, lx, ly + 18, lw, 48, th.fg, 36, zar::TXT_MONO | zar::TXT_CENTER, clk[0..5]);
+    emit_text(cmds, n, lx, ly + 74, lw, 22, th.muted, 12, zar::TXT_CENTER, "Session Locked");
+    emit_text(cmds, n, lx, ly + 100, lw, 22, th.w1, 11, zar::TXT_MONO | zar::TXT_CENTER, "Press Enter to unlock");
+}
+
 // Complete scene draw-command builder: Sounding -> windows + titlebars -> bar -> launcher -> cursor.
 fn build_scene(st: core::CoreState&, out_idx: i32, cmds: zar::Cmd[:]) -> i32 {
     var n: i32 = 0;
@@ -218,15 +337,21 @@ fn build_scene(st: core::CoreState&, out_idx: i32, cmds: zar::Cmd[:]) -> i32 {
     let ow = st.outs[out_idx].w;
     let oh = st.outs[out_idx].h;
 
-    // 1. Procedural Sounding wallpaper.
+    // 1. Procedural Sounding wallpaper (always Night when locked).
+    let night_bg = st.night || st.locked;
     cmds[n] = zar::Cmd {
         kind: zar::CMD_SOUNDING, flags: 0, id: 0,
         x: 0, y: 0, w: ow, h: oh,
         color: th.bg, color2: th.land,
         f0: 0.0, f1: 1.0, f2: 0.0, f3: 0.0,
-        i0: if st.night { 1 } else { 0 }, i1: 0, i2: 0, i3: 0,
+        i0: if night_bg { 1 } else { 0 }, i1: 0, i2: 0, i3: 0,
     };
     n = n + 1;
+
+    if st.locked {
+        draw_lock(st, ow, oh, cmds, n);
+        return n;
+    }
 
     // 2. Mapped windows on current workspace (bottom -> top).
     for i: i32 in 0..st.win_count {
@@ -251,9 +376,13 @@ fn build_scene(st: core::CoreState&, out_idx: i32, cmds: zar::Cmd[:]) -> i32 {
         }
     }
 
-    // 3. Top 30px bar + centered Super launcher.
+    // 3. Top 30px bar + in-scene overlays (launcher, settings, activity, toast, OSD).
     draw_bar(st, ow, cmds, n);
     draw_launcher(st, ow, oh, cmds, n);
+    draw_settings(st, ow, oh, cmds, n);
+    draw_activity(st, ow, cmds, n);
+    draw_notif(st, ow, cmds, n);
+    draw_osd(st, ow, oh, cmds, n);
 
     // 4. Procedural software cursor.
     if n < cmds.len as i32 {

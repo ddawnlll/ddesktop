@@ -119,3 +119,6 @@ extern fn dd_spawn(cmd: const u8[:]) -> i32;
 extern fn dd_clock_hm() -> i32;
 extern fn dd_ms_to_next_min() -> i32;
 extern fn dd_mem_pct() -> i32;
+extern fn dd_proc_rss_kib() -> i32;
+extern fn dd_cfg_load() -> i32;
+extern fn dd_cfg_save(packed: i32);

@@ -4,7 +4,7 @@ import src.zar;
 import src.core;
 import src.shell;
 
-let VERSION = "0.0.4";
+let VERSION = "0.0.5";
 
 // Execute deferred C side-effects produced by pure core::handle_ev().
 fn run_actions(st: core::CoreState&) {
@@ -38,6 +38,8 @@ fn run_actions(st: core::CoreState&) {
             }
         } else if a.kind == core::ACT_SPAWN_APP {
             zar::dd_spawn(core::app_cmd(a.a));
+        } else if a.kind == core::ACT_SAVE_CFG {
+            zar::dd_cfg_save(a.a);
         }
     }
     st.action_count = 0;
@@ -49,7 +51,12 @@ fn main() {
     var shot_path: const u8[:] = "";
     var quit_ms: u32 = 0;
     var start_night = false;
+    var night_override = false;
     var start_launcher = false;
+    var start_settings = false;
+    var start_lock = false;
+    var start_activity = false;
+    var start_notif = false;
 
     var i: i32 = 1;
     while i < argv.len as i32 {
@@ -69,8 +76,17 @@ fn main() {
             quit_ms = 1200;
         } else if argv[i] == "--night" {
             start_night = true;
+            night_override = true;
         } else if argv[i] == "--launcher" {
             start_launcher = true;
+        } else if argv[i] == "--settings" {
+            start_settings = true;
+        } else if argv[i] == "--lock" {
+            start_lock = true;
+        } else if argv[i] == "--activity" {
+            start_activity = true;
+        } else if argv[i] == "--demo-notif" {
+            start_notif = true;
         }
         i = i + 1;
     }
@@ -82,10 +98,16 @@ fn main() {
 
     var st = default<core::CoreState>();
     core::core_init(st);
-    st.night = start_night;
+    core::apply_cfg(st, zar::dd_cfg_load());
+    if night_override { st.night = start_night; }
     st.launcher_open = start_launcher;
+    st.settings_open = start_settings;
+    st.locked = start_lock;
+    st.activity_open = start_activity;
+    st.notif_active = start_notif;
     st.clock_hm = zar::dd_clock_hm();
     st.mem_pct  = zar::dd_mem_pct();
+    st.self_rss_kib = zar::dd_proc_rss_kib();
     let start_ms = zar::dd_now_ms();
     var shot_taken = false;
 
@@ -114,6 +136,15 @@ fn main() {
         if cur_hm != st.clock_hm {
             st.clock_hm = cur_hm;
             st.mem_pct  = zar::dd_mem_pct();
+            st.self_rss_kib = zar::dd_proc_rss_kib();
+            core::damage_all(st);
+        }
+        if st.notif_active && st.notif_expire_ms > 0 && now >= st.notif_expire_ms {
+            st.notif_active = false;
+            core::damage_all(st);
+        }
+        if st.osd_expire_ms > 0 && now >= st.osd_expire_ms {
+            st.osd_expire_ms = 0;
             core::damage_all(st);
         }
 

@@ -41,6 +41,7 @@ let ACT_PTR_AXIS: i32    = 9;
 let ACT_PTR_CLEAR: i32   = 10;
 let ACT_FETCH_TITLE: i32 = 11;
 let ACT_SPAWN_APP: i32   = 12;
+let ACT_SAVE_CFG: i32    = 13;
 
 struct Rect {
     x: i32,
@@ -106,12 +107,61 @@ struct CoreState {
     // In-scene bar status & launcher state.
     clock_hm: i32,
     mem_pct: i32,
+    self_rss_kib: i32,
     launcher_open: bool,
     launcher_sel: i32,
     search: u8[64],
     search_len: i32,
+    // v0.0.5 Everyday Desktop: Settings, Notifications, Lock Screen, Activity Monitor, OSD.
+    settings_open: bool,
+    settings_sel: i32,
+    activity_open: bool,
+    locked: bool,
+    dnd: bool,
+    scale_pct: i32,
+    notif_active: bool,
+    notif_expire_ms: u32,
+    osd_expire_ms: u32,
+    osd_val: i32,
     actions: Action[64],
     action_count: i32,
+}
+
+fn pack_cfg(st: CoreState&) -> i32 {
+    var p: i32 = 0;
+    if st.night { p = p | 1; }
+    if st.reduce_motion { p = p | 2; }
+    if st.dnd { p = p | 4; }
+    let sc = if st.scale_pct == 125 || st.scale_pct == 150 { st.scale_pct } else { 100 };
+    return p | ((sc & 255) << 8);
+}
+
+fn apply_cfg(st: CoreState&, packed: i32) {
+    st.night = (packed & 1) != 0;
+    st.reduce_motion = (packed & 2) != 0;
+    st.dnd = (packed & 4) != 0;
+    let sc = (packed >> 8) & 255;
+    st.scale_pct = if sc == 125 || sc == 150 { sc } else { 100 };
+}
+
+fn trigger_osd(st: CoreState&, val: i32) {
+    st.osd_val = val;
+    st.osd_expire_ms = st.now_ms + 1500;
+    damage_all(st);
+}
+
+fn toggle_setting(st: CoreState&, row: i32) {
+    if row == 0 {
+        st.night = !st.night;
+    } else if row == 1 {
+        st.reduce_motion = !st.reduce_motion;
+    } else if row == 2 {
+        st.scale_pct = if st.scale_pct == 100 { 125 } else if st.scale_pct == 125 { 150 } else { 100 };
+    } else if row == 3 {
+        st.dnd = !st.dnd;
+    }
+    push_action(st, ACT_SAVE_CFG, 0, pack_cfg(st), 0, 0, 0);
+    damage_all(st);
 }
 
 // shortcut: static 8-app catalog for v0.0.3, scan /usr/share/applications when expanding launcher.
@@ -201,6 +251,7 @@ fn core_init(st: CoreState&) {
     st.ptr_x = 640;
     st.ptr_y = 400;
     st.running = true;
+    st.scale_pct = 100;
     for i: i32 in 0..MAX_WINS {
         st.win_order[i] = -1;
     }
@@ -540,6 +591,32 @@ fn handle_ev(st: CoreState&, ev: zar::Ev) {
         let has_shift = (mods & zar::MOD_SHIFT) != 0;
         let has_alt   = (mods & zar::MOD_ALT)   != 0;
 
+        // While locked, only Enter unlocks; all other keys are blocked from clients.
+        if st.locked {
+            if sym == zar::KEY_Return {
+                st.locked = false;
+                damage_all(st);
+            }
+            return;
+        }
+
+        // When Settings is open, capture Up/Down/Enter/Space/Escape.
+        if st.settings_open {
+            if sym == zar::KEY_Escape {
+                st.settings_open = false;
+                damage_all(st);
+            } else if sym == zar::KEY_Up && st.settings_sel > 0 {
+                st.settings_sel = st.settings_sel - 1;
+                damage_all(st);
+            } else if sym == zar::KEY_Down && st.settings_sel < 3 {
+                st.settings_sel = st.settings_sel + 1;
+                damage_all(st);
+            } else if sym == zar::KEY_Return || sym == 32 {
+                toggle_setting(st, st.settings_sel);
+            }
+            return;
+        }
+
         // When the launcher is open, it captures navigation and typing.
         if st.launcher_open {
             if sym == zar::KEY_Escape {
@@ -573,9 +650,32 @@ fn handle_ev(st: CoreState&, ev: zar::Ev) {
         // Super+Space or Super+D toggles the launcher.
         if has_super && (sym == 32 || sym == 100 || sym == 68) {
             st.launcher_open = true;
+            st.settings_open = false;
             st.launcher_anim_ms = st.now_ms;
             st.search_len = 0;
             st.launcher_sel = 0;
+            damage_all(st);
+        } else if has_super && sym == 44 {
+            // Super+, toggles in-scene Settings.
+            st.settings_open = !st.settings_open;
+            st.launcher_open = false;
+            damage_all(st);
+        } else if has_super && (sym == 108 || sym == 76) {
+            // Super+L locks the screen in-scene.
+            st.locked = true;
+            st.launcher_open = false;
+            st.settings_open = false;
+            damage_all(st);
+        } else if has_super && (sym == 110 || sym == 78) {
+            // Super+N shows/dismisses a notification toast (suppressed in DND).
+            if !st.dnd {
+                st.notif_active = !st.notif_active;
+                st.notif_expire_ms = st.now_ms + 5000;
+                damage_all(st);
+            }
+        } else if has_super && has_shift && (sym == 77 || sym == 109) {
+            // Super+Shift+M toggles Activity Monitor.
+            st.activity_open = !st.activity_open;
             damage_all(st);
         } else if has_super && sym == zar::KEY_Return {
             push_action(st, ACT_SPAWN_TERM, 0, 0, 0, 0, 0);
@@ -673,9 +773,15 @@ fn handle_ev(st: CoreState&, ev: zar::Ev) {
                     return;
                 }
             }
+            if ev.b >= ow - 196 && ev.b < ow - 124 {
+                st.activity_open = !st.activity_open;
+                damage_all(st);
+                return;
+            }
             if ev.b >= ow - 118 && ev.b < ow - 70 {
                 st.night = !st.night;
-                damage_all(st);
+                push_action(st, ACT_SAVE_CFG, 0, pack_cfg(st), 0, 0, 0);
+                trigger_osd(st, if st.night { 1 } else { 0 });
                 return;
             }
             return;

@@ -26,11 +26,15 @@ WLR_BACKENDS=wayland ./ddesktop -s foot
 WLR_BACKENDS=headless WLR_RENDERER=gles2 ./ddesktop -s foot --screenshot out.png --quit-ms
 ```
 
-## Keybindings (v0.0.3)
+## Keybindings (v0.0.5)
 
 | Binding | Action |
 |---|---|
 | `Super + Space` / `Super + D` | Toggle in-scene application launcher |
+| `Super + ,` | Toggle in-scene Settings (`~/.config/ddesktop/rc`) |
+| `Super + L` | Lock screen in-scene (`Enter` to unlock) |
+| `Super + N` | Toggle notification toast (respects Do Not Disturb) |
+| `Super + Shift + M` | Toggle Activity Monitor (or click `Mem %` in bar) |
 | `Super + Enter` | Launch `foot` terminal |
 | `Super + Q` / `Alt + F4` | Close focused window |
 | `Super + M` | Toggle maximize |

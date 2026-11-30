@@ -138,5 +138,8 @@ int32_t  dd_spawn(dd_str_t cmd);
 int32_t  dd_clock_hm(void);
 int32_t  dd_ms_to_next_min(void);
 int32_t  dd_mem_pct(void);
+int32_t  dd_proc_rss_kib(void);
+int32_t  dd_cfg_load(void);
+void     dd_cfg_save(int32_t packed);
 
 #endif

@@ -99,3 +99,17 @@ Binary size: **80 KiB** stripped (`make release`).
 
 Visual verification:
 - `screenshots/v0.0.4-day-blur-launcher.png`: 1/2-res 2-pass Kawase pre-blurred Sounding wallpaper behind the 30px top bar and centered launcher, zero per-frame blur cost (rebuilt only on resize or Day/Night switch).
+
+---
+
+## v0.0.5: Everyday Desktop (Settings + rc Persistence, Notifications, Lock Screen, Activity, OSD) (2026-12-01)
+
+Binary size: **89 KiB** stripped (`make release`).
+
+| Configuration | RSS (MiB) | PSS (MiB) | Private Dirty (MiB) | RssShmem (MiB) | Threads | `ldd` libs | Gate Status |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `headless`, `pixman`, 0 clients | 15.34 | 7.25 | 5.22 | 3.52 (headless shm swapchain) | 1 | 54 | **PASS** (7.25 MiB PSS, 3.73 MiB excl. shm) |
+
+Visual verification:
+- `screenshots/v0.0.5-settings-notif.png`: Frosted in-scene Settings (`~/.config/ddesktop/rc`) + top-right notification toast with chart-magenta accent bar.
+- `screenshots/v0.0.5-lock.png`: Full-screen Night ECDIS Lock Screen with tabular IBM Plex Mono clock.
